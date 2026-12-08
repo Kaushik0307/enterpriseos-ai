@@ -58,9 +58,14 @@ service ProcurementService {
     orderLine : UUID;
     received  : Integer;
   }
+  type InvoiceProgress {
+    orderLine : UUID;
+    matched  : Integer;
+  }
 
   function session() returns Session;
   function receiptProgress(orderID: UUID not null) returns many ReceiptProgress;
+  function invoiceProgress(orderID: UUID not null) returns many InvoiceProgress;
   action askPolicy(question: String(500) not null) returns PolicyAnswer;
 
   @requires: 'Requester'
@@ -68,11 +73,17 @@ service ProcurementService {
     supplierID: UUID not null, currency: db.Currency not null, lines: many DraftLine) returns Requisitions;
   @requires: 'Requester'
   action submitRequisition(requisitionID: UUID not null, expectedVersion: Integer not null) returns Requisitions;
+  @requires: 'Requester'
+  action reviseRequisition(requisitionID: UUID not null, expectedVersion: Integer not null,
+    title: String(120) not null, description: String(1000), supplierID: UUID not null,
+    currency: db.Currency not null, lines: many DraftLine) returns Requisitions;
   @requires: 'Approver'
   action decideRequisition(requisitionID: UUID not null, expectedVersion: Integer not null,
     approve: Boolean not null, reason: String(500)) returns Requisitions;
   @requires: 'Buyer'
   action issueOrder(requisitionID: UUID not null, expectedVersion: Integer not null) returns PurchaseOrders;
+  @requires: 'Buyer'
+  action closeOrder(orderID: UUID not null, expectedVersion: Integer not null) returns PurchaseOrders;
   @requires: 'Receiver'
   action postReceipt(orderID: UUID not null, expectedVersion: Integer not null, reference: String(60) not null,
     lines: many ReceiptInput) returns GoodsReceipts;

@@ -108,12 +108,57 @@ test('rejects negative prices, invalid identifiers and resubmission of a rejecte
   assert.equal(rejected.status, 'REJECTED');
   assert.equal((await call('requester', 'submitRequisition', key(rejected, 'requisitionID'))).status, 409);
   assert.equal((await successful('auditor', `Requisitions(${draft.ID})`)).status, 'REJECTED');
+  const changes = {
+    ...key(rejected, 'requisitionID'), ...createInput({ title: 'Revised requisition',
+      lines: [{ description: 'Reduced scope', quantity: 2, unitPrice: '25.00' }] }),
+  };
+  assert.equal((await call('approver', 'reviseRequisition', changes)).status, 403);
+  const revision = await successful('requester', 'reviseRequisition', changes);
+  assert.equal(revision.title, 'Revised requisition');
+  assert.equal(revision.status, 'DRAFT');
+  assert.equal(Number(revision.total), 50);
+  assert.equal(revision.decisionReason, null);
+  assert.equal((await call('requester', 'reviseRequisition', changes)).status, 409);
+  const renewed = await successful('requester', 'submitRequisition', key(revision, 'requisitionID'));
+  assert.equal(renewed.status, 'SUBMITTED');
+  const history = (await successful('auditor', `AuditEvents?$filter=resource eq ${draft.ID}`)).value;
+  assert.ok(history.some(event => event.event === 'REQUISITION_REJECTED'));
+  assert.ok(history.some(event => event.event === 'REQUISITION_REVISED'));
 });
 
 function expectOneCommit(responses) {
   assert.equal(responses.filter(result => result.status >= 200 && result.status < 300).length, 1);
   assert.deepEqual(responses.filter(result => result.status >= 400).map(result => result.status), [409]);
 }
+
+test('commits only one audited requisition for a reused command key and rejects mismatched input', async () => {
+  const command = { headers: { 'Idempotency-Key': randomUUID() } };
+  const input = createInput({ title: 'Exactly one keyed requisition' });
+  const responses = await Promise.all([
+    call('requester', 'createRequisition', input, command),
+    call('requester', 'createRequisition', { ...input, lines: input.lines.map(line => ({
+      unitPrice: line.unitPrice, description: line.description, quantity: line.quantity,
+    })) }, command),
+  ]);
+  const committed = responses.find(response => response.status < 300);
+  assert.ok(committed, JSON.stringify(responses));
+  assert.ok(responses.every(response => response.status < 300 || response.status === 409), JSON.stringify(responses));
+  for (const replay of responses.filter(response => response.status < 300)) assert.equal(replay.data.ID, committed.data.ID);
+  const retry = await call('requester', 'createRequisition', input, command);
+  assert.equal(retry.data.ID, committed.data.ID);
+  assert.equal((await call('requester', 'createRequisition', { ...input, title: 'Different input' }, command)).status, 409);
+  const records = await successful('auditor', "Requisitions?$filter=title eq 'Exactly one keyed requisition'");
+  assert.equal(records.value.length, 1);
+  assert.equal((await successful('auditor', `AuditEvents?$filter=resource eq ${committed.data.ID}`)).value.length, 1);
+});
+
+test('rolls a failed command claim back and accepts a corrected retry', async () => {
+  const options = { headers: { 'Idempotency-Key': randomUUID() } };
+  assert.equal((await call('requester', 'createRequisition', createInput({ lines: [] }), options)).status, 400);
+  const response = await call('requester', 'createRequisition', createInput(), options);
+  assert.ok(response.status < 300, JSON.stringify(response));
+  assert.equal((await call('requester', 'createRequisition', createInput(), { headers: { 'Idempotency-Key': 'short' } })).status, 400);
+});
 
 test('serializes competing approval and rejection and duplicate PO issuance', async () => {
   const draft = await successful('requester', 'createRequisition', createInput());
@@ -154,7 +199,7 @@ test('serializes invoice registration and reconciliation, with rollback of a rej
   assert.match(invoices[0].exceptions, /billed unit price differs/);
   const afterInvoice = await successful('auditor', `PurchaseOrders(${order.ID})`);
   assert.equal((await call('ap', 'registerInvoice', {
-    ...key(afterInvoice, 'orderID'), reference: ref('SECOND-INV'), currency: 'INR', declaredTotal: '319.99', lines: invoiceLines,
+    ...key(afterInvoice, 'orderID'), reference: invoices[0].reference, currency: 'INR', declaredTotal: '319.99', lines: invoiceLines,
   })).status, 409);
   expectOneCommit(await Promise.all([1, 2].map(() => call('ap', 'reconcileInvoice', {
     ...key(invoices[0], 'invoiceID'), currency: 'INR', declaredTotal: '319.99', lines: invoiceLines, reason: 'Corrected fixture price',
@@ -163,6 +208,52 @@ test('serializes invoice registration and reconciliation, with rollback of a rej
   assert.equal(matched.status, 'MATCHED');
   const audit = (await successful('auditor', `AuditEvents?$filter=resource eq ${matched.ID}`)).value;
   assert.equal(audit.filter(event => event.event === 'INVOICE_RECONCILED').length, 1);
+});
+
+test('allocates multiple invoices to received units and only closes a fully matched order', async () => {
+  const { order, lines } = await orderFixture();
+  await successful('receiver', 'postReceipt', {
+    ...key(order, 'orderID'), reference: ref('MULTI-GR'),
+    lines: lines.map(line => ({ orderLine: line.ID, quantity: line.quantity })),
+  });
+  const received = await successful('buyer', `PurchaseOrders(${order.ID})`);
+  const first = await successful('ap', 'registerInvoice', {
+    ...key(received, 'orderID'), reference: ref('FIRST-INV'), currency: 'INR', declaredTotal: '89.99',
+    lines: [{ orderLine: lines[0].ID, quantity: 1, unitPrice: '89.99' }],
+  });
+  assert.equal(first.status, 'MATCHED');
+  const partial = await successful('buyer', `PurchaseOrders(${order.ID})`);
+  assert.equal((await call('buyer', 'closeOrder', key(partial, 'orderID'))).status, 409);
+  const second = await successful('ap', 'registerInvoice', {
+    ...key(partial, 'orderID'), reference: ref('NEXT-INV'), currency: 'INR', declaredTotal: '230.00',
+    lines: lines.map(line => ({ orderLine: line.ID, quantity: 2, unitPrice: line.unitPrice })),
+  });
+  assert.equal(second.status, 'MATCHED');
+  const allocations = (await successful('auditor', `invoiceProgress(orderID=${order.ID})`)).value;
+  assert.equal(allocations.find(line => line.orderLine === lines[0].ID).matched, 3);
+  const fullyMatched = await successful('buyer', `PurchaseOrders(${order.ID})`);
+  const closed = await successful('buyer', 'closeOrder', key(fullyMatched, 'orderID'));
+  assert.equal(closed.status, 'CLOSED');
+  assert.equal((await call('receiver', 'postReceipt', {
+    ...key(closed, 'orderID'), reference: ref('LATE-GR'), lines: [{ orderLine: lines[0].ID, quantity: 1 }],
+  })).status, 409);
+  const conflicting = await orderFixture();
+  const line = conflicting.lines[0];
+  await successful('receiver', 'postReceipt', {
+    ...key(conflicting.order, 'orderID'), reference: ref('OVER-GR'),
+    lines: [{ orderLine: line.ID, quantity: line.quantity }],
+  });
+  const beforeFirst = await successful('buyer', `PurchaseOrders(${conflicting.order.ID})`);
+  const invoicePayload = parent => ({
+    ...key(parent, 'orderID'), reference: ref('OVER-INV'), currency: 'INR', declaredTotal: '179.98',
+    lines: [{ orderLine: line.ID, quantity: 2, unitPrice: '89.99' }],
+  });
+  assert.equal((await successful('ap', 'registerInvoice', invoicePayload(beforeFirst))).status, 'MATCHED');
+  const beforeSecond = await successful('buyer', `PurchaseOrders(${conflicting.order.ID})`);
+  const overflow = await successful('ap', 'registerInvoice', invoicePayload(beforeSecond));
+  assert.equal(overflow.status, 'EXCEPTION');
+  assert.match(overflow.exceptions, /cumulative billed units exceed ordered units/);
+  assert.equal((await successful('buyer', `invoiceProgress(orderID=${conflicting.order.ID})`)).value[0].matched, 2);
 });
 
 test('serves real CAP OData V4 and applies local identity and allowed organizations', async () => {

@@ -13,26 +13,26 @@ function currencyInput(current = 'INR') {
     `<option${currency === current ? ' selected' : ''}>${currency}</option>`).join('')}</select></label>`;
 }
 
-function draftLine() {
+function draftLine(line = {}) {
   return `<div class="line-row" data-draft-line>
-    <label>Item<input name="item" maxlength="120" required></label>
-    <label>Quantity<input name="quantity" type="number" min="1" max="100000" value="1" required></label>
-    <label>Unit price<input name="price" type="number" min="0" max="99999999999.99" step="0.01" required></label>
+    <label>Item<input name="item" maxlength="120" value="${escape(line.description)}" required></label>
+    <label>Quantity<input name="quantity" type="number" min="1" max="100000" value="${escape(line.quantity ?? 1)}" required></label>
+    <label>Unit price<input name="price" type="number" min="0" max="99999999999.99" step="0.01" value="${escape(line.unitPrice)}" required></label>
     <button class="small-button" type="button" data-remove-line aria-label="Remove item">×</button>
   </div>`;
 }
 
-export function draftForm(suppliers) {
+export function draftForm(suppliers, draft = {}, existingLines = []) {
   return `<form id="action-form">
-    <label>Title<input name="title" maxlength="120" required></label>
-    <label>Description<textarea name="description" maxlength="1000"></textarea></label>
+    <label>Title<input name="title" maxlength="120" value="${escape(draft.title)}" required></label>
+    <label>Description<textarea name="description" maxlength="1000">${escape(draft.description)}</textarea></label>
     <div class="form-row">
       <label>Supplier<select name="supplierID" required><option value="">Select supplier</option>
-        ${suppliers.map(item => `<option value="${escape(item.ID)}">${escape(item.name)}</option>`).join('')}
+        ${suppliers.map(item => `<option value="${escape(item.ID)}"${item.ID === draft.supplier_ID ? ' selected' : ''}>${escape(item.name)}</option>`).join('')}
       </select></label>
-      ${currencyInput()}
+      ${currencyInput(draft.currency)}
     </div>
-    <div class="line-list" data-lines>${draftLine()}</div>
+    <div class="line-list" data-lines>${existingLines.length ? existingLines.map(draftLine).join('') : draftLine()}</div>
     <div><button class="small-button" type="button" data-add-line>Add item</button></div>
     ${submit('Save draft')}
   </form>`;
@@ -80,17 +80,19 @@ export function receiptForm(lines, received) {
   </form>`;
 }
 
-export function invoiceForm(lines, order, invoice, existingLines = []) {
+export function invoiceForm(lines, order, invoice, existingLines = [], available) {
   const existing = new Map(existingLines.map(line => [line.orderLine_ID, line]));
+  const suggestedTotal = available && (lines.reduce((sum, line) =>
+    sum + Math.round(Number(line.unitPrice) * 100) * (available.get(line.ID) ?? 0), 0) / 100).toFixed(2);
   return `<form id="action-form">
     <div class="form-row">
       <label>Supplier invoice reference<input name="reference" maxlength="60" value="${escape(invoice?.reference)}" required ${invoice ? 'readonly' : ''}></label>
       ${currencyInput(invoice?.currency ?? order.currency)}
     </div>
-    <label>Declared invoice total<input name="declaredTotal" type="number" min="0" step="0.01" value="${escape(invoice?.declaredTotal ?? order.total)}" required></label>
+    <label>Declared invoice total<input name="declaredTotal" type="number" min="0" step="0.01" value="${escape(invoice?.declaredTotal ?? suggestedTotal ?? order.total)}" required></label>
     <div class="line-list">${lines.map(line => `<div class="line-row invoice" data-order-line="${escape(line.ID)}">
       <div class="line-description"><strong>${escape(line.description)}</strong><span>Ordered ${line.quantity} × ${escape(displayMoney(line.unitPrice, order.currency))}</span></div>
-      <label>Billed units<input name="quantity" type="number" min="0" max="100000" value="${escape(invoice ? existing.get(line.ID)?.quantity ?? 0 : line.quantity)}" required></label>
+      <label>Billed units<input name="quantity" type="number" min="0" max="100000" value="${escape(invoice ? existing.get(line.ID)?.quantity ?? 0 : available?.get(line.ID) ?? line.quantity)}" required></label>
       <label>Billed unit price<input name="price" type="number" min="0" step="0.01" value="${escape(existing.get(line.ID)?.unitPrice ?? line.unitPrice)}" required></label>
     </div>`).join('')}</div>
     ${invoice ? '<label>Correction reason<textarea name="reason" maxlength="500" required></textarea></label>' : ''}

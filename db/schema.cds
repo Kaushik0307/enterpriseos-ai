@@ -5,7 +5,7 @@ using { cuid, managed } from '@sap/cds/common';
 type Currency : String(3) enum { INR; USD; EUR; }
 type Money : Decimal(13,2);
 type ReqStatus : String(20) enum { DRAFT; SUBMITTED; APPROVED; REJECTED; ORDERED; }
-type POStatus : String(20) enum { OPEN; PART_RECEIVED; RECEIVED; }
+type POStatus : String(20) enum { OPEN; PART_RECEIVED; RECEIVED; CLOSED; }
 type InvoiceStatus : String(20) enum { MATCHED; EXCEPTION; }
 
 entity Organizations {
@@ -83,7 +83,7 @@ entity GoodsReceiptLines : cuid, OrganizationOwned {
   quantity      : Integer not null;
 }
 
-@assert.unique: { oneInvoice: [purchaseOrder], invoiceReference: [organization, supplier, reference] }
+@assert.unique: { invoiceReference: [organization, supplier, reference] }
 entity Invoices : cuid, managed, OrganizationOwned, Versioned {
   purchaseOrder : Association to PurchaseOrders not null;
   supplier      : Association to Suppliers not null;
@@ -115,4 +115,11 @@ entity Outbox : cuid, OrganizationOwned {
   event       : String(40) not null;
   resource    : UUID not null;
   createdAt   : Timestamp not null;
+}
+
+entity CommandReceipts {
+  key ID          : String(64);
+      fingerprint : String(64) not null;
+      response    : LargeString not null;
+      createdAt   : Timestamp not null;
 }

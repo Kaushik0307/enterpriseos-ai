@@ -1,0 +1,2 @@
+ALTER TABLE enterpriseos_Invoices DROP CONSTRAINT enterpriseos_Invoices_oneInvoice;
+CREATE INDEX enterpriseos_invoices_org_order_status ON enterpriseos_Invoices (organization, purchaseOrder_ID, status);

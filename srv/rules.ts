@@ -62,9 +62,10 @@ export type OrderLine = { ID: string; position: number; description: string; qua
 export type InvoiceLine = { orderLine: string; quantity: number; unitPrice: string };
 
 export function matchInvoice(
-  order: { currency: Currency; total: string },
+  order: { currency: Currency },
   orderLines: OrderLine[],
   receipts: Map<string, number>,
+  alreadyMatched: Map<string, number>,
   invoice: { currency: Currency; declaredTotal: string; lines: InvoiceLine[] },
 ): string[] {
   const issues: string[] = [];
@@ -72,15 +73,12 @@ export function matchInvoice(
   const sum = invoice.lines.reduce((total, line) => total + toMinor(line.unitPrice) * BigInt(line.quantity), 0n);
   if (invoice.currency !== order.currency) issues.push('Invoice currency differs from the order.');
   if (toMinor(invoice.declaredTotal) !== sum) issues.push('Invoice total differs from the sum of its lines.');
-  if (sum !== toMinor(order.total)) issues.push('Billed value differs from the order total.');
   for (const ordered of orderLines) {
     const billed = billedLines.get(ordered.ID);
-    if (!billed) {
-      issues.push(`Line ${ordered.position}: order line is missing from the invoice.`);
-      continue;
-    }
-    if (billed.quantity !== ordered.quantity) issues.push(`Line ${ordered.position}: billed quantity differs from the order.`);
-    if (billed.quantity > (receipts.get(ordered.ID) ?? 0)) issues.push(`Line ${ordered.position}: billed units exceed received units.`);
+    if (!billed) continue;
+    const allocated = billed.quantity + (alreadyMatched.get(ordered.ID) ?? 0);
+    if (allocated > ordered.quantity) issues.push(`Line ${ordered.position}: cumulative billed units exceed ordered units.`);
+    if (allocated > (receipts.get(ordered.ID) ?? 0)) issues.push(`Line ${ordered.position}: billed units exceed received units.`);
     if (toMinor(billed.unitPrice) !== toMinor(ordered.unitPrice)) issues.push(`Line ${ordered.position}: billed unit price differs from the order.`);
   }
   return issues;

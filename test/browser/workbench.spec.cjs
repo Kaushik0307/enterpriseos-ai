@@ -60,7 +60,7 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await evidence(page, '02-dashboard');
   await page.getByRole('button', { name: 'New requisition' }).click();
   await page.getByLabel('Title').fill(title);
-  await page.getByLabel('Supplier').selectOption({ label: 'Northline Industrial' });
+  await page.getByRole('dialog').getByLabel('Supplier').selectOption({ label: 'Northline Industrial' });
   await page.getByLabel('Item', { exact: true }).fill('Calibrated hose clamps');
   await page.getByLabel('Quantity', { exact: true }).fill('3');
   await page.getByLabel('Unit price').fill('31.75');
@@ -102,6 +102,8 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await page.getByRole('button', { name: 'Register invoice' }).click();
   await evidence(page, '08-register-invoice');
   await page.getByLabel('Supplier invoice reference').fill(`INV-${suffix}`);
+  await page.getByLabel('Billed units').fill('3');
+  await page.getByLabel('Declared invoice total').fill('95.25');
   await page.getByRole('button', { name: 'Register invoice' }).click();
   await expect(page.getByRole('status')).toHaveText('Invoice registered with exceptions.');
   await openSection(page, 'Invoices');
@@ -201,7 +203,7 @@ test('clears the previous organization records before a delayed account refresh'
   await startDemo(page);
   await page.getByRole('button', { name: 'New requisition' }).click();
   await page.getByLabel('Title').fill(title);
-  await page.getByLabel('Supplier').selectOption({ label: 'Northline Industrial' });
+  await page.getByRole('dialog').getByLabel('Supplier').selectOption({ label: 'Northline Industrial' });
   await page.getByLabel('Item', { exact: true }).fill('QA item');
   await page.getByLabel('Unit price').fill('10.00');
   await page.getByRole('button', { name: 'Save draft' }).click();
@@ -239,6 +241,107 @@ test('reads the original seeded invoice in the running demonstration without cha
   await expect(page.getByText('Line 1: billed units exceed received units.', { exact: true })).toBeVisible();
   await evidence(page, '17-live-seeded-exception');
   expect(writes).toEqual([]);
+});
+
+async function fixtureAction(page, role, action, data) {
+  const headers = { Authorization: 'Basic ' + Buffer.from(`demo.${role}:workbench-demo`).toString('base64') };
+  const response = await page.request.post(`${base}/odata/v4/procurement/${action}`, { headers, data });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  return response.json();
+}
+
+function supplierFixture(title, quantity = 1) {
+  return {
+    title, supplierID: '180e6aaa-8893-4d4e-a2cb-6034ff982110', currency: 'INR',
+    lines: [{ description: 'Advanced fixture item', quantity, unitPrice: '25.00' }],
+  };
+}
+
+test('revises a rejected requisition in the browser and submits the edited draft', async ({ page }) => {
+  const draft = await fixtureAction(page, 'requester', 'createRequisition', supplierFixture('Revision browser fixture'));
+  const submitted = await fixtureAction(page, 'requester', 'submitRequisition', {
+    requisitionID: draft.ID, expectedVersion: draft.version,
+  });
+  await fixtureAction(page, 'approver', 'decideRequisition', {
+    requisitionID: draft.ID, expectedVersion: submitted.version, approve: false, reason: 'Adjust quantity',
+  });
+  await startDemo(page);
+  await page.getByRole('button', { name: draft.title, exact: true }).click();
+  await expect(page.getByText('Adjust quantity')).toBeVisible();
+  await page.getByRole('button', { name: 'Revise requisition', exact: true }).click();
+  await expect(page.getByLabel('Item', { exact: true })).toHaveValue('Advanced fixture item');
+  await page.getByLabel('Quantity', { exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('status')).toHaveText('Revision saved as draft.');
+  await page.getByRole('button', { name: draft.title, exact: true }).click();
+  await confirm(page, 'Submit requisition');
+  await expect(page.getByRole('row').filter({ hasText: draft.title })).toContainText('Submitted');
+  if (process.env.ENTERPRISEOS_M5_EVIDENCE === '1') await page.screenshot({ path: 'docs/m5/revised-requisition.png' });
+});
+
+test('filters and sorts at the server and moves past the first page', async ({ page }) => {
+  const prefix = "Paging fixture O'Brien";
+  for (let index = 1; index <= 12; index++) {
+    await fixtureAction(page, 'requester', 'createRequisition',
+      supplierFixture(`${prefix} ${String(index).padStart(2, '0')}`));
+  }
+  await startDemo(page);
+  await page.getByLabel('Search').fill(prefix);
+  await page.getByLabel('Page size').selectOption('10');
+  await page.getByLabel('Sort by').selectOption('name');
+  await page.getByLabel('Status').selectOption('DRAFT');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page.getByText('Showing 1–10 of 12')).toBeVisible();
+  await expect(page.getByRole('button', { name: `${prefix} 01`, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `${prefix} 11`, exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await expect(page.getByText('Showing 11–12 of 12')).toBeVisible();
+  await expect(page.getByRole('button', { name: `${prefix} 11`, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  if (process.env.ENTERPRISEOS_M5_EVIDENCE === '1') await page.screenshot({ path: 'docs/m5/record-pagination.png' });
+  await page.getByRole('button', { name: 'Previous page' }).click();
+  await expect(page.getByText('Showing 1–10 of 12')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(page.getByLabel('Search')).toHaveValue('');
+});
+
+test('registers two invoices against one order in the workbench and closes it', async ({ page }) => {
+  const draft = await fixtureAction(page, 'requester', 'createRequisition', supplierFixture('Partial billing browser fixture', 2));
+  const submitted = await fixtureAction(page, 'requester', 'submitRequisition', {
+    requisitionID: draft.ID, expectedVersion: draft.version,
+  });
+  const approved = await fixtureAction(page, 'approver', 'decideRequisition', {
+    requisitionID: draft.ID, expectedVersion: submitted.version, approve: true,
+  });
+  const order = await fixtureAction(page, 'buyer', 'issueOrder', { requisitionID: draft.ID, expectedVersion: approved.version });
+  const auth = { Authorization: 'Basic ' + Buffer.from('demo.receiver:workbench-demo').toString('base64') };
+  const lineResponse = await page.request.get(`${base}/odata/v4/procurement/PurchaseOrderLines?$filter=purchaseOrder_ID%20eq%20${order.ID}`, { headers: auth });
+  expect(lineResponse.ok()).toBeTruthy();
+  const orderLine = (await lineResponse.json()).value[0];
+  await fixtureAction(page, 'receiver', 'postReceipt', {
+    orderID: order.ID, expectedVersion: order.version, reference: 'GR-MULTI-BROWSER',
+    lines: [{ orderLine: orderLine.ID, quantity: 2 }],
+  });
+  await startDemo(page);
+  await switchAccount(page, 'ap');
+  await openSection(page, 'Purchase orders');
+  for (const reference of ['INV-MULTI-BROWSER-A', 'INV-MULTI-BROWSER-B']) {
+    await page.getByRole('button', { name: order.title, exact: true }).click();
+    await page.getByRole('button', { name: 'Register invoice', exact: true }).click();
+    await page.getByLabel('Supplier invoice reference').fill(reference);
+    await page.getByLabel('Billed units').fill('1');
+    await page.getByLabel('Declared invoice total').fill('25.00');
+    await page.getByRole('button', { name: 'Register invoice', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByRole('status')).toHaveText('Invoice matched.');
+  }
+  await switchAccount(page, 'buyer');
+  await openSection(page, 'Purchase orders');
+  await page.getByRole('button', { name: order.title, exact: true }).click();
+  await expect(page.getByText('INV-MULTI-BROWSER-A, INV-MULTI-BROWSER-B', { exact: true })).toBeVisible();
+  await confirm(page, 'Close order');
+  await expect(page.getByRole('row').filter({ hasText: order.title })).toContainText('Closed');
+  if (process.env.ENTERPRISEOS_M5_EVIDENCE === '1') await page.screenshot({ path: 'docs/m5/partial-billing.png' });
 });
 
 function assertClean(errors) {

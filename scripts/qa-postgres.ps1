@@ -1,9 +1,10 @@
+param([string] $Evidence = 'docs/qa/evidence/postgres-results.txt', [switch] $VerifyMigrations)
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 $suffix = [guid]::NewGuid().ToString('N').Substring(0,8)
 $container = "enterpriseos-qa-$suffix"
 $volume = "enterpriseos-qa-pg-$suffix"
-$evidence = 'docs/qa/evidence/postgres-results.txt'
+$evidence = $Evidence
 $savedEnvironment = @{}
 foreach ($name in @('POSTGRES_PASSWORD', 'ENTERPRISEOS_TEST_POSTGRES', 'CDS_ENV',
     'cds_requires_db_credentials_port', 'cds_requires_db_credentials_host', 'cds_requires_db_credentials_user',
@@ -88,6 +89,24 @@ try {
     $sample = node scripts/qa-sample.cjs | Select-String -Pattern '^QA_SAMPLE '
     if ($LASTEXITCODE -ne 0 -or -not $sample) { throw 'Independent CAP restart/latency sample failed.' }
     $sample.Line | Add-Content -LiteralPath $evidence
+    if ($VerifyMigrations) {
+        docker exec $container createdb -U enterpriseos enterpriseos_qa_legacy
+        if ($LASTEXITCODE -ne 0) { throw 'Could not create the isolated legacy database.' }
+        $env:cds_requires_db_credentials_database = 'enterpriseos_qa_legacy'
+        $legacy = node scripts/verify-legacy-postgres.cjs
+        if ($LASTEXITCODE -ne 0) { throw 'Legacy migration test failed.' }
+        $legacy | Add-Content -LiteralPath $evidence
+        $env:cds_requires_db_credentials_database = 'enterpriseos'
+        docker exec $container pg_dump -Fc -U enterpriseos -d enterpriseos -f /tmp/enterpriseos-m5.dump
+        if ($LASTEXITCODE -ne 0) { throw 'Could not back up the temporary database.' }
+        docker exec $container createdb -U enterpriseos enterpriseos_qa_restore
+        if ($LASTEXITCODE -ne 0) { throw 'Could not create the isolated restore database.' }
+        docker exec $container pg_restore --exit-on-error --single-transaction -U enterpriseos -d enterpriseos_qa_restore /tmp/enterpriseos-m5.dump
+        if ($LASTEXITCODE -ne 0) { throw 'Could not restore the temporary backup.' }
+        $restored = docker exec $container psql -X -U enterpriseos -d enterpriseos_qa_restore -At -v ON_ERROR_STOP=1 -c $countsSql
+        if ($LASTEXITCODE -ne 0 -or $restored -ne $before) { throw 'Backup restore did not preserve invoice counts.' }
+        "Logical backup restored into a separate database; invoice totals (all, matched): $restored" | Add-Content -LiteralPath $evidence
+    }
     'PostgreSQL container snapshot (post-sample):' | Add-Content -LiteralPath $evidence
     docker stats --no-stream --format '{{.CPUPerc}} CPU | {{.MemUsage}} memory' $container | Add-Content -LiteralPath $evidence
     Get-Content -LiteralPath $evidence

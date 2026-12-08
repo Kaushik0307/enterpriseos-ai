@@ -21,10 +21,10 @@
       "db": { "kind": "sqlite", "credentials": { "url": "enterpriseos.sqlite" } }
     },
     "[postgres]": {
-      "db": { "kind": "postgres" }
+      "db": { "kind": "postgres", "pool": { "min": 0, "max": 8, "acquireTimeoutMillis": 5000 } }
     },
     "[production]": {
-      "db": { "kind": "postgres" },
+      "db": { "kind": "postgres", "pool": { "min": 0, "max": 8, "acquireTimeoutMillis": 5000 } },
       "auth": { "kind": "xsuaa" }
     }
   }

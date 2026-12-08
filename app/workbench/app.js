@@ -1,4 +1,5 @@
 import { bindDraftLines, displayMoney, draftForm, draftValues, escape, invoiceForm, lineValues, receiptForm, submit } from './forms.js';
+import { defaultList, listControls, listCriteria, listQuery } from './record-list.js';
 
 const apiRoot = '/odata/v4/procurement/';
 const sections = {
@@ -20,7 +21,7 @@ const profiles = {
 const organizations = { ASTER: 'Aster Manufacturing', HARBOR: 'Harbor Supply Co.' };
 const statusNames = {
   DRAFT: 'Draft', SUBMITTED: 'Submitted', APPROVED: 'Approved', REJECTED: 'Rejected', ORDERED: 'Ordered',
-  OPEN: 'Open', PART_RECEIVED: 'Part received', RECEIVED: 'Received', MATCHED: 'Matched', EXCEPTION: 'Exception',
+  OPEN: 'Open', PART_RECEIVED: 'Part received', RECEIVED: 'Received', CLOSED: 'Closed', MATCHED: 'Matched', EXCEPTION: 'Exception',
 };
 const content = document.querySelector('#content');
 const notice = document.querySelector('#notice');
@@ -29,7 +30,10 @@ const account = document.querySelector('#account');
 const workspace = document.querySelector('#workspace');
 const dialog = document.querySelector('#editor');
 const editorContent = document.querySelector('#editor-content');
-const state = { localDemo: false, profile: 'requester', auth: null, user: null, view: 'requisitions', rows: [], suppliers: [], revision: 0 };
+const state = {
+  localDemo: false, profile: 'requester', auth: null, user: null, view: 'requisitions',
+  rows: [], suppliers: [], revision: 0, lists: new Map(),
+};
 
 document.querySelector('#close-editor').addEventListener('click', () => dialog.close());
 
@@ -113,6 +117,7 @@ async function signIn(profile) {
   state.view = 'requisitions';
   state.rows = [];
   state.suppliers = [];
+  state.lists.clear();
   content.replaceChildren();
   message('');
   await refresh();
@@ -172,10 +177,10 @@ async function refresh() {
   }
 
   const [, , entity] = definition;
-  const dateField = view === 'activity' ? 'occurredAt' : 'modifiedAt';
+  const criteria = state.lists.get(view) ?? defaultList();
   try {
     const requests = [
-      api(query(entity, { $orderby: `${dateField} desc`, $top: 50, $count: 'true' })),
+      api(query(entity, listQuery(view, criteria))),
       api(query('Suppliers', { $orderby: 'name', $top: 100 })),
       api('Requisitions/$count'),
       api(query('Requisitions/$count', { $filter: "status eq 'SUBMITTED'" })),
@@ -184,9 +189,14 @@ async function refresh() {
     ];
     const [result, directory, ...metrics] = await Promise.all(requests);
     if (current !== state.revision) return;
+    const total = Number(result['@odata.count'] ?? result.value.length);
+    if (criteria.skip >= total && criteria.skip > 0) {
+      state.lists.set(view, { ...criteria, skip: total ? Math.floor((total - 1) / criteria.size) * criteria.size : 0 });
+      return await refresh();
+    }
     state.rows = result.value;
     state.suppliers = directory.value;
-    renderList(definition, view, result['@odata.count'], metrics);
+    renderList(definition, view, total, metrics, criteria);
   } catch (error) {
     if (current === state.revision) {
       content.innerHTML = heading(definition) + '<div class="panel empty"><p>Records could not be loaded.</p><button id="retry" class="secondary" type="button">Try again</button></div>';
@@ -198,26 +208,45 @@ async function refresh() {
   }
 }
 
-function renderList(definition, view, total, metrics) {
+function renderList(definition, view, total, metrics, criteria) {
   const columns = tables[view];
   const metricNames = ['Requisitions', 'Awaiting approval', 'Orders in progress', 'Invoice exceptions'];
   const create = view === 'requisitions' && role('Requester')
     ? '<button class="primary" id="create-request" type="button">New requisition</button>' : '';
   const rows = state.rows.map(row => `<tr>${columns.map(([, render, className]) =>
     `<td class="${className ?? ''}">${render(row)}</td>`).join('')}</tr>`).join('');
-  const resultLabel = Number(total) > state.rows.length
-    ? `Showing ${state.rows.length} of ${total}`
-    : `${state.rows.length} ${state.rows.length === 1 ? 'record' : 'records'}`;
+  const resultLabel = total
+    ? `Showing ${criteria.skip + 1}–${criteria.skip + state.rows.length} of ${total}`
+    : 'No matching records';
   content.innerHTML = heading(definition, create) + `
     <section class="stats" aria-label="Procurement totals">
       ${metricNames.map((name, index) => `<div class="stat${index === 3 ? ' warning' : ''}"><span>${name}</span><strong>${escape(metrics[index])}</strong></div>`).join('')}
     </section>
     <section class="panel" aria-label="${escape(definition[0])}">
       <div class="panel-header"><h2>Records</h2><p class="quiet">${escape(resultLabel)}</p></div>
+      ${listControls(view, criteria, state.suppliers, statusNames)}
       ${rows ? `<div class="scroll-table" tabindex="0" aria-label="Scrollable records table"><table>
         <thead><tr>${columns.map(([name, , className]) => `<th scope="col" class="${className ?? ''}">${name}</th>`).join('')}</tr></thead>
-        <tbody>${rows}</tbody></table></div>` : '<div class="empty"><h3>No records yet</h3><p>Records appear here when your organization starts this stage.</p></div>'}
+        <tbody>${rows}</tbody></table></div>` : '<div class="empty"><h3>No records match</h3><p>Clear filters to see more records.</p></div>'}
+      <div class="record-pagination" aria-label="Record pages">
+        <button class="secondary" type="button" id="previous-records"${criteria.skip === 0 ? ' disabled' : ''}>Previous page</button>
+        <button class="secondary" type="button" id="next-records"${criteria.skip + criteria.size >= total ? ' disabled' : ''}>Next page</button>
+      </div>
     </section>`;
+  function show(next) {
+    state.lists.set(view, next);
+    message('');
+    refresh();
+  }
+  content.querySelector('#record-controls').addEventListener('submit', event => {
+    event.preventDefault();
+    show(listCriteria(event.currentTarget));
+  });
+  content.querySelector('#reset-records').addEventListener('click', () => show(defaultList()));
+  content.querySelector('#previous-records').addEventListener('click', () =>
+    show({ ...criteria, skip: Math.max(0, criteria.skip - criteria.size) }));
+  content.querySelector('#next-records').addEventListener('click', () =>
+    show({ ...criteria, skip: criteria.skip + criteria.size }));
   content.querySelector('#create-request')?.addEventListener('click', createRequisition);
   content.querySelectorAll('[data-record]').forEach(button => button.addEventListener('click', async () => {
     const row = state.rows.find(item => item.ID === button.dataset.record);
@@ -303,16 +332,25 @@ async function inspect(view, row) {
   if (view === 'requisitions') {
     const requisitionLines = (await api(query('RequisitionLines', { $filter: `requisition_ID eq ${row.ID}`, $orderby: 'position' }))).value;
     const mayDecide = role('Approver') && row.status === 'SUBMITTED' && row.requester !== state.user.username;
+    const mayRevise = state.revisionWorkflow && role('Requester') && row.requester === state.user.username &&
+      (row.status === 'REJECTED' || row.status === 'DRAFT');
     open(row.title, `<div class="pill-list">${status(row.status)}</div>` +
       details([['Supplier', supplier(row.supplier_ID)], ['Requester', row.requester], ['Amount', displayMoney(row.total, row.currency)], ['Decision', row.decisionReason]]) +
       (row.description ? `<p>${escape(row.description)}</p>` : '') +
       `<ul>${requisitionLines.map(line => `<li>${escape(line.description)} · ${line.quantity} × ${escape(displayMoney(line.unitPrice, row.currency))}</li>`).join('')}</ul>
       <div class="form-actions">
+        ${mayRevise ? actionButton('revise', 'Revise requisition', 'secondary') : ''}
         ${role('Requester') && row.status === 'DRAFT' && row.requester === state.user.username ? actionButton('submit', 'Submit requisition') : ''}
         ${mayDecide ? actionButton('reject', 'Reject', 'danger') + actionButton('approve', 'Approve') : ''}
         ${role('Buyer') && row.status === 'APPROVED' ? actionButton('issue', 'Issue purchase order') : ''}
       </div>`);
     actions({
+      revise: () => {
+        open('Revise requisition', draftForm(state.suppliers.filter(item => item.active), row, requisitionLines));
+        bindDraftLines(bindAction(form => api('reviseRequisition', {
+          ...key(row, 'requisitionID'), ...draftValues(form),
+        }), 'Revision saved as draft.'));
+      },
       submit: () => confirmAction('Submit requisition', 'Send this draft to an approver.', 'Submit requisition',
         () => api('submitRequisition', key(row, 'requisitionID')), 'Requisition submitted.'),
       approve: () => confirmAction('Approve requisition', 'Authorize this purchase within your approval limit.', 'Approve requisition',
@@ -326,19 +364,27 @@ async function inspect(view, row) {
   }
 
   if (view === 'orders') {
-    const [orderLines, progress, invoices] = await Promise.all([
+    const [orderLines, progress, invoices, allocated] = await Promise.all([
       api(query('PurchaseOrderLines', { $filter: `purchaseOrder_ID eq ${row.ID}`, $orderby: 'position' })),
       api(`receiptProgress(orderID=${row.ID})`),
-      api(query('Invoices', { $filter: `purchaseOrder_ID eq ${row.ID}` })),
+      api(query('Invoices', { $filter: `purchaseOrder_ID eq ${row.ID}`, $orderby: 'reference asc' })),
+      state.partialInvoicing ? api(`invoiceProgress(orderID=${row.ID})`) : { value: [] },
     ]);
     const received = new Map(progress.value.map(line => [line.orderLine, line.received]));
+    const matched = new Map(allocated.value.map(line => [line.orderLine, line.matched]));
+    const available = state.partialInvoicing
+      ? new Map(orderLines.value.map(line => [line.ID,
+        Math.max(0, Math.min(line.quantity, received.get(line.ID) ?? 0) - (matched.get(line.ID) ?? 0))]))
+      : undefined;
+    const referenceList = invoices.value.slice(0, 5).map(invoice => invoice.reference).join(', ');
     open(row.title, `<div class="pill-list">${status(row.status)}</div>` + details([
       ['Supplier', supplier(row.supplier_ID)], ['Amount', displayMoney(row.total, row.currency)],
-      ['Invoice', invoices.value[0]?.reference],
-    ]) + `<ul>${orderLines.value.map(line => `<li>${escape(line.description)} · ${received.get(line.ID) ?? 0} of ${line.quantity} received</li>`).join('')}</ul>
+      ['Invoices', referenceList ? referenceList + (invoices.value.length > 5 ? ' …' : '') : undefined],
+    ]) + `<ul>${orderLines.value.map(line => `<li>${escape(line.description)} · ${received.get(line.ID) ?? 0} of ${line.quantity} received${state.partialInvoicing ? ` · ${matched.get(line.ID) ?? 0} invoiced and matched` : ''}</li>`).join('')}</ul>
       <div class="form-actions">
-        ${role('Receiver') && row.status !== 'RECEIVED' ? actionButton('receipt', 'Record receipt') : ''}
-        ${role('AccountsPayable') && !invoices.value.length ? actionButton('invoice', 'Register invoice') : ''}
+        ${role('Receiver') && ['OPEN', 'PART_RECEIVED'].includes(row.status) ? actionButton('receipt', 'Record receipt') : ''}
+        ${role('AccountsPayable') && row.status !== 'CLOSED' && (state.partialInvoicing || !invoices.value.length) ? actionButton('invoice', 'Register invoice') : ''}
+        ${state.partialInvoicing && role('Buyer') && row.status === 'RECEIVED' ? actionButton('close', 'Close order') : ''}
       </div>`);
     actions({
       receipt: () => {
@@ -348,10 +394,12 @@ async function inspect(view, row) {
         }), 'Goods receipt posted.');
       },
       invoice: () => {
-        open('Register supplier invoice', invoiceForm(orderLines.value, row));
+        open('Register supplier invoice', invoiceForm(orderLines.value, row, undefined, [], available));
         bindAction(form => invoiceAction('registerInvoice', form, key(row, 'orderID')),
           result => result.status === 'MATCHED' ? 'Invoice matched.' : 'Invoice registered with exceptions.');
       },
+      close: () => confirmAction('Close purchase order', 'Close an order after all ordered quantities are received and matched.',
+        'Close order', () => api('closeOrder', key(row, 'orderID')), 'Purchase order closed.'),
     });
     return;
   }
@@ -413,7 +461,10 @@ async function initialize() {
   try {
     const response = await fetch('/workbench/config', { cache: 'no-store' });
     if (!response.ok) throw new Error('Workspace configuration is unavailable.');
-    state.localDemo = (await response.json()).localDemo;
+    const configuration = await response.json();
+    state.localDemo = configuration.localDemo;
+    state.revisionWorkflow = configuration.revisionWorkflow === true;
+    state.partialInvoicing = configuration.partialInvoicing === true;
     if (state.localDemo) login();
     else {
       state.user = await api('session()');

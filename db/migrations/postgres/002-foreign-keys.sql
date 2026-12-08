@@ -1,0 +1,89 @@
+ALTER TABLE enterpriseos_Requisitions
+ADD CONSTRAINT c__enterpriseos_Requisitions_supplier
+FOREIGN KEY(supplier_ID)
+REFERENCES enterpriseos_Suppliers(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_RequisitionLines
+ADD CONSTRAINT c__enterpriseos_RequisitionLines_requisition
+FOREIGN KEY(requisition_ID)
+REFERENCES enterpriseos_Requisitions(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_PurchaseOrders
+ADD CONSTRAINT c__enterpriseos_PurchaseOrders_requisition
+FOREIGN KEY(requisition_ID)
+REFERENCES enterpriseos_Requisitions(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_PurchaseOrders
+ADD CONSTRAINT c__enterpriseos_PurchaseOrders_supplier
+FOREIGN KEY(supplier_ID)
+REFERENCES enterpriseos_Suppliers(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_PurchaseOrderLines
+ADD CONSTRAINT c__enterpriseos_PurchaseOrderLines_purchaseOrder
+FOREIGN KEY(purchaseOrder_ID)
+REFERENCES enterpriseos_PurchaseOrders(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_GoodsReceipts
+ADD CONSTRAINT c__enterpriseos_GoodsReceipts_purchaseOrder
+FOREIGN KEY(purchaseOrder_ID)
+REFERENCES enterpriseos_PurchaseOrders(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_GoodsReceipts
+ADD CONSTRAINT c__enterpriseos_GoodsReceipts_supplier
+FOREIGN KEY(supplier_ID)
+REFERENCES enterpriseos_Suppliers(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_GoodsReceiptLines
+ADD CONSTRAINT c__enterpriseos_GoodsReceiptLines_receipt
+FOREIGN KEY(receipt_ID)
+REFERENCES enterpriseos_GoodsReceipts(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_GoodsReceiptLines
+ADD CONSTRAINT c__enterpriseos_GoodsReceiptLines_purchaseOrder
+FOREIGN KEY(purchaseOrder_ID)
+REFERENCES enterpriseos_PurchaseOrders(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_GoodsReceiptLines
+ADD CONSTRAINT c__enterpriseos_GoodsReceiptLines_orderLine
+FOREIGN KEY(orderLine_ID)
+REFERENCES enterpriseos_PurchaseOrderLines(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_Invoices
+ADD CONSTRAINT c__enterpriseos_Invoices_purchaseOrder
+FOREIGN KEY(purchaseOrder_ID)
+REFERENCES enterpriseos_PurchaseOrders(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_Invoices
+ADD CONSTRAINT c__enterpriseos_Invoices_supplier
+FOREIGN KEY(supplier_ID)
+REFERENCES enterpriseos_Suppliers(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_InvoiceLines
+ADD CONSTRAINT c__enterpriseos_InvoiceLines_invoice
+FOREIGN KEY(invoice_ID)
+REFERENCES enterpriseos_Invoices(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_InvoiceLines
+ADD CONSTRAINT c__enterpriseos_InvoiceLines_orderLine
+FOREIGN KEY(orderLine_ID)
+REFERENCES enterpriseos_PurchaseOrderLines(ID)
+DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE enterpriseos_Outbox
+ADD CONSTRAINT c__enterpriseos_Outbox_auditEvent
+FOREIGN KEY(auditEvent_ID)
+REFERENCES enterpriseos_AuditEvents(ID)
+DEFERRABLE INITIALLY DEFERRED;

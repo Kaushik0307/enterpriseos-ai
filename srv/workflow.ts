@@ -1,5 +1,6 @@
 import cds, { type Request, type Service, type Transaction } from '@sap/cds';
 import { allowPolicyRequest, askPolicy } from './policy';
+import { idempotent } from './idempotency';
 import {
   claim, currency, distinct, fail, lines, matchInvoice, money, quantity, reference, text, toMinor,
   type Currency, type InvoiceLine, type OrderLine,
@@ -27,6 +28,7 @@ type Requisition = Versioned & { title: string; supplier_ID: string; requester: 
 type Order = Versioned & { supplier_ID: string; currency: Currency; total: string };
 type Invoice = Versioned & { purchaseOrder_ID: string; currency: Currency };
 type DraftLine = { description: string; quantity: number; unitPrice: string };
+type DraftInput = { title: string; description?: string; supplierID: string; currency: Currency; lines: DraftLine[] };
 type ReceiptInput = { orderLine: string; quantity: number };
 
 function organizationOf(request: Request): string {
@@ -91,6 +93,19 @@ async function receivedQuantities(ctx: Context, orderID: string): Promise<Map<st
   return totals;
 }
 
+async function matchedQuantities(ctx: Context, orderID: string): Promise<Map<string, number>> {
+  const invoices = await ctx.tx.run(SELECT.from(db.invoices).columns('ID')
+    .where({ purchaseOrder_ID: orderID, organization: ctx.organization, status: 'MATCHED' })) as { ID: string }[];
+  const totals = new Map<string, number>();
+  if (invoices.length) {
+    const matched = await ctx.tx.run(SELECT.from(db.invoiceLines).columns('orderLine_ID', 'quantity')
+      .where({ invoice_ID: { in: invoices.map(invoice => invoice.ID) }, organization: ctx.organization })) as
+      { orderLine_ID: string; quantity: number }[];
+    for (const line of matched) totals.set(line.orderLine_ID, (totals.get(line.orderLine_ID) ?? 0) + line.quantity);
+  }
+  return totals;
+}
+
 function validateOrderLines(orderLines: OrderLine[], input: ReceiptInput[]) {
   distinct(input.map(line => line.orderLine));
   const ordered = new Set(orderLines.map(line => line.ID));
@@ -118,8 +133,32 @@ function matchValues(issues: string[]) {
   return { status: issues.length ? 'EXCEPTION' : 'MATCHED', exceptions: JSON.stringify(issues) };
 }
 
+async function validatedDraft(ctx: Context, input: DraftInput) {
+  const supplier = await read<{ active: boolean }>(ctx, db.suppliers, input.supplierID);
+  if (!supplier.active) fail(400, 'Select an active supplier.');
+  const draftLines = lines<DraftLine>(input.lines).map((line, index) => ({
+    ID: cds.utils.uuid(), organization: ctx.organization, position: index + 1,
+    description: text(line.description, 'line description', 120),
+    quantity: quantity(line.quantity), unitPrice: money(toMinor(line.unitPrice)),
+  }));
+  const total = money(draftLines.reduce((sum, line) => sum + toMinor(line.unitPrice) * BigInt(line.quantity), 0n));
+  const fields = {
+    title: text(input.title, 'requisition title', 120), description: input.description?.trim() ?? null,
+    currency: currency(input.currency), supplier_ID: input.supplierID, total,
+  };
+  return { draftLines, fields };
+}
+
 module.exports = cds.service.impl(function (this: Service) {
   this.before('*', request => { organizationOf(request); });
+  const mutations = [
+    'createRequisition', 'submitRequisition', 'reviseRequisition', 'decideRequisition', 'issueOrder', 'closeOrder',
+    'postReceipt', 'registerInvoice', 'reconcileInvoice',
+  ];
+  this.on(mutations, (request, next) => {
+    const ctx = context(request);
+    return idempotent(request, ctx.organization, ctx.tx, () => next());
+  });
 
   this.on('session', request => ({
     username: request.user.id,
@@ -135,6 +174,13 @@ module.exports = cds.service.impl(function (this: Service) {
     return [...received].map(([orderLine, quantity]) => ({ orderLine, received: quantity }));
   });
 
+  this.on('invoiceProgress', async request => {
+    const ctx = context(request);
+    const order = await read<Order>(ctx, db.orders, request.data.orderID);
+    const matched = await matchedQuantities(ctx, order.ID);
+    return [...matched].map(([orderLine, matched]) => ({ orderLine, matched }));
+  });
+
   this.on('askPolicy', request => {
     const organization = organizationOf(request);
     allowPolicyRequest(organization, request.user.id);
@@ -143,24 +189,30 @@ module.exports = cds.service.impl(function (this: Service) {
 
   this.on('createRequisition', async request => {
     const ctx = context(request);
-    const input = request.data;
-    const supplier = await read<{ active: boolean }>(ctx, db.suppliers, input.supplierID);
-    if (!supplier.active) fail(400, 'Select an active supplier.');
-    const draftLines = lines<DraftLine>(input.lines).map((line, index) => ({
-      ID: cds.utils.uuid(), organization: ctx.organization, position: index + 1,
-      description: text(line.description, 'line description', 120),
-      quantity: quantity(line.quantity), unitPrice: money(toMinor(line.unitPrice)),
-    }));
-    const total = money(draftLines.reduce((sum, line) => sum + toMinor(line.unitPrice) * BigInt(line.quantity), 0n));
+    const { draftLines, fields } = await validatedDraft(ctx, request.data);
     const ID = cds.utils.uuid();
     await ctx.tx.run(INSERT.into(db.requisitions).entries({
-      ID, organization: ctx.organization, title: text(input.title, 'requisition title', 120),
-      description: input.description?.trim(), currency: currency(input.currency),
-      supplier_ID: input.supplierID, total, requester: ctx.actor, status: 'DRAFT', version: 1,
+      ...fields, ID, organization: ctx.organization, requester: ctx.actor, status: 'DRAFT', version: 1,
     }));
     await ctx.tx.run(INSERT.into(db.requisitionLines).entries(draftLines.map(line => ({ ...line, requisition_ID: ID }))));
     await audit(ctx, 'REQUISITION_CREATED', ID);
     return read(ctx, db.requisitions, ID);
+  });
+
+  this.on('reviseRequisition', async request => {
+    const ctx = context(request);
+    const { requisitionID, expectedVersion } = request.data;
+    const row = await read<Requisition>(ctx, db.requisitions, requisitionID);
+    if (row.requester !== ctx.actor) fail(403, 'Only the requester can revise this requisition.');
+    if (row.status !== 'REJECTED' && row.status !== 'DRAFT') fail(409, 'Only drafts and rejected requisitions can be revised.');
+    const { draftLines, fields } = await validatedDraft(ctx, request.data);
+    await transition(ctx, db.requisitions, row, expectedVersion, {
+      ...fields, status: 'DRAFT', decisionReason: null, decidedBy: null,
+    });
+    await ctx.tx.run(DELETE.from(db.requisitionLines).where({ requisition_ID: row.ID, organization: ctx.organization }));
+    await ctx.tx.run(INSERT.into(db.requisitionLines).entries(draftLines.map(line => ({ ...line, requisition_ID: row.ID }))));
+    await audit(ctx, 'REQUISITION_REVISED', row.ID, `Previous status: ${row.status}`);
+    return read(ctx, db.requisitions, row.ID);
   });
 
   this.on('submitRequisition', async request => {
@@ -222,6 +274,7 @@ module.exports = cds.service.impl(function (this: Service) {
       orderLine: line.orderLine, quantity: quantity(line.quantity),
     }));
     const order = await read<Order>(ctx, db.orders, orderID);
+    if (order.status === 'CLOSED') fail(409, 'This order is closed.');
     await transition(ctx, db.orders, order, expectedVersion);
     const duplicate = await ctx.tx.run(SELECT.one.from(db.receipts).where({
       organization: ctx.organization, supplier_ID: order.supplier_ID, reference: receiptRef,
@@ -254,18 +307,16 @@ module.exports = cds.service.impl(function (this: Service) {
     const invoiceRef = reference(request.data.reference);
     const values = invoiceValues(request.data.lines, declaredTotal, currency(request.data.currency));
     const order = await read<Order>(ctx, db.orders, orderID);
+    if (order.status === 'CLOSED') fail(409, 'This order is closed.');
     await transition(ctx, db.orders, order, expectedVersion);
     const duplicate = await ctx.tx.run(SELECT.one.from(db.invoices).where({
       organization: ctx.organization, supplier_ID: order.supplier_ID, reference: invoiceRef,
     }));
     if (duplicate) fail(409, 'This supplier invoice reference already exists.');
-    const existing = await ctx.tx.run(SELECT.one.from(db.invoices).where({
-      organization: ctx.organization, purchaseOrder_ID: order.ID,
-    }));
-    if (existing) fail(409, 'An invoice is already registered for this order.');
     const orderLines = await orderedLines(ctx, order.ID);
     validateOrderLines(orderLines, values.lines);
-    const issues = matchInvoice(order, orderLines, await receivedQuantities(ctx, order.ID), values);
+    const issues = matchInvoice(order, orderLines, await receivedQuantities(ctx, order.ID),
+      await matchedQuantities(ctx, order.ID), values);
     const ID = cds.utils.uuid();
     const matched = matchValues(issues);
     await ctx.tx.run(INSERT.into(db.invoices).entries({
@@ -284,11 +335,13 @@ module.exports = cds.service.impl(function (this: Service) {
     const invoice = await read<Invoice>(ctx, db.invoices, invoiceID);
     requireState(invoice, 'EXCEPTION');
     const order = await read<Order>(ctx, db.orders, invoice.purchaseOrder_ID);
+    if (order.status === 'CLOSED') fail(409, 'This order is closed.');
     const values = invoiceValues(request.data.lines, declaredTotal, currency(request.data.currency));
     await transition(ctx, db.orders, order, order.version);
     const orderLines = await orderedLines(ctx, order.ID);
     validateOrderLines(orderLines, values.lines);
-    const issues = matchInvoice(order, orderLines, await receivedQuantities(ctx, order.ID), values);
+    const issues = matchInvoice(order, orderLines, await receivedQuantities(ctx, order.ID),
+      await matchedQuantities(ctx, order.ID), values);
     const matched = matchValues(issues);
     await transition(ctx, db.invoices, invoice, expectedVersion, {
       currency: values.currency, declaredTotal: values.declaredTotal, ...matched,
@@ -297,5 +350,23 @@ module.exports = cds.service.impl(function (this: Service) {
     await insertInvoiceLines(ctx, invoice.ID, values.lines);
     await audit(ctx, `INVOICE_${matched.status === 'MATCHED' ? 'RECONCILED' : 'REVIEWED'}`, invoice.ID, note);
     return read(ctx, db.invoices, invoice.ID);
+  });
+
+  this.on('closeOrder', async request => {
+    const ctx = context(request);
+    const { orderID, expectedVersion } = request.data;
+    const order = await read<Order>(ctx, db.orders, orderID);
+    requireState(order, 'RECEIVED');
+    await transition(ctx, db.orders, order, expectedVersion, { status: 'CLOSED' });
+    const exception = await ctx.tx.run(SELECT.one.from(db.invoices).where({
+      organization: ctx.organization, purchaseOrder_ID: order.ID, status: 'EXCEPTION',
+    }));
+    const allocated = await matchedQuantities(ctx, order.ID);
+    const orderLines = await orderedLines(ctx, order.ID);
+    if (exception || orderLines.some(line => allocated.get(line.ID) !== line.quantity)) {
+      fail(409, 'Resolve all invoice exceptions and match every ordered unit before closing.');
+    }
+    await audit(ctx, 'ORDER_CLOSED', order.ID);
+    return read(ctx, db.orders, order.ID);
   });
 });

@@ -1,0 +1,25 @@
+✔ rejects demo identity in the Node and CAP production profiles (2.1256ms)
+✔ fails closed without an XSUAA binding and exact HTTPS browser origin (0.3901ms)
+✔ allowlists authorized source IDs and falls back on untrusted model output (65.2284ms)
+✔ evaluates deterministic answers, citations and unsupported requests (0.5015ms)
+✔ keeps the same answer when the optional model times out or returns an invalid response (3.1224ms)
+✔ preserves literal input and denies direct entity changes and cross-organization navigation (527.1785ms)
+✔ rejects negative prices, invalid identifiers and resubmission of a rejected request (40.2036ms)
+✔ commits only one audited requisition for a reused command key and rejects mismatched input (16.8831ms)
+✔ rolls a failed command claim back and accepts a corrected retry (10.192ms)
+✔ serializes competing approval and rejection and duplicate PO issuance (33.0578ms)
+✔ serializes invoice registration and reconciliation, with rollback of a rejected receipt (63.9343ms)
+✔ allocates multiple invoices to received units and only closes a fully matched order (85.67ms)
+✔ serves real CAP OData V4 and applies local identity and allowed organizations (63.5224ms)
+✔ rejects direct writes and an unauthorized role, invalid lines and cross-organization IDs (22.0703ms)
+✔ enforces separation of duties, the currency-specific limit and stale versions (28.0195ms)
+✔ runs requisition through partial delivery, exception and audited reconciliation (52.5227ms)
+✔ an order version permits only one concurrent receipt claim (22.5935ms)
+✔ policy answers cite authorized sources without a model or external account (5.8148ms)
+✔ limits repeated policy requests per authenticated account (18.4821ms)
+✔ migrates a legacy SQLite copy and keeps an independent rollback snapshot (201.6738ms)
+✔ does not publish a candidate when a legacy foreign-key violation blocks migration (225.556ms)
+ℹ tests 21
+ℹ pass 21
+ℹ fail 0
+ℹ skipped 0

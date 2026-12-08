@@ -75,6 +75,11 @@ p { color: var(--muted); line-height: 1.5; margin-bottom: 15px; }
 .panel-header { display: flex; justify-content: space-between; align-items: center; padding: 15px 19px; gap: 12px; }
 .panel-header h2 { margin: 0; }
 .panel-header .quiet { margin: 0; }
+.record-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); align-items: end; gap: 10px; padding: 0 19px 14px; }
+.record-controls label { min-width: 0; }
+.record-actions, .record-pagination { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.record-pagination { justify-content: flex-end; border-top: 1px solid var(--line); padding: 12px 19px; }
+.record-pagination button:disabled { opacity: .55; cursor: default; }
 .scroll-table { overflow: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
 th, td { padding: 12px 16px; border-top: 1px solid #e7ede9; }

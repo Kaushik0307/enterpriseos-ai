@@ -1,4 +1,5 @@
 const { existsSync } = require('node:fs');
+const { migratePostgres } = require('./migrate-postgres.cjs');
 
 const profile = process.argv[2];
 if (!['localfile', 'postgres'].includes(profile)) {
@@ -13,7 +14,15 @@ async function deploy() {
   }
   const db = await cds.connect.to('db');
   try {
-    await cds.deploy('*').to(db);
+    if (profile === 'postgres') {
+      const fixtures = process.argv.includes('--fixtures');
+      if (fixtures && process.env.NODE_ENV === 'production') {
+        throw new Error('Synthetic fixtures require a local development profile.');
+      }
+      console.log(await migratePostgres(db, { fixtures }));
+    } else {
+      await cds.deploy('*').to(db);
+    }
   } finally {
     await db.disconnect();
   }

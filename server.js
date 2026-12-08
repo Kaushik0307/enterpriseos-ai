@@ -1,6 +1,7 @@
 const path = require('node:path');
 const cds = require('@sap/cds');
 const express = require('express');
+const { assertHostedIdentity } = require('./srv/hosted-identity.cjs');
 
 cds.on('bootstrap', app => {
   app.disable('x-powered-by');
@@ -30,7 +31,7 @@ cds.on('bootstrap', app => {
   });
 
   app.get('/workbench/config', (_request, response) => {
-    response.set('Cache-Control', 'no-store').json({ localDemo: localIdentity });
+    response.set('Cache-Control', 'no-store').json({ localDemo: localIdentity, revisionWorkflow: true, partialInvoicing: true });
   });
   app.use('/workbench', (_request, response, next) => {
     response.set('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
@@ -40,4 +41,7 @@ cds.on('bootstrap', app => {
   app.get('/', (_request, response) => response.redirect('/workbench/'));
 });
 
-module.exports = options => cds.server({ ...options, cors: false });
+module.exports = options => {
+  assertHostedIdentity(cds.env.requires.auth);
+  return cds.server({ ...options, cors: false });
+};

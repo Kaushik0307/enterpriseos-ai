@@ -13,7 +13,9 @@
     "test": "npm run build && node --test test/*.test.cjs",
     "test:browser": "npm run build && playwright test",
     "db:sqlite": "node scripts/deploy.cjs localfile",
-    "db:postgres": "node scripts/deploy.cjs postgres",
+    "db:sqlite:copy": "node scripts/migrate-sqlite.cjs",
+    "db:postgres": "node scripts/deploy.cjs postgres --fixtures",
+    "db:postgres:migrate": "node scripts/deploy.cjs postgres",
     "demo:seed": "node scripts/seed-demo.cjs"
   },
   "dependencies": {

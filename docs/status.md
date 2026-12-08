@@ -4,6 +4,12 @@
 
 The [acceptance review](qa/ACCEPTANCE_TEST_REPORT.md) passed the local M0–M4 gate. It separately assessed [release readiness](qa/RELEASE_READINESS.md), including blocked public deployment. The original persistent demo was checked read-only. Verified fixes cover workbench account changes, database integrity for new deployments, UUID validation and optional model egress.
 
+## Advanced release on the development branch
+
+The [versioned database rollout](m5/DATABASE_ROLLOUT.md) adds legacy migration, protected SQLite copies, an authenticated action idempotency ledger, database indexes, backup/restore checks and bounded connection pooling. The procurement workflow now supports draft revisions, resubmission, multiple invoices, allocation against received and ordered quantities, and buyer closure after all lines match. The workbench uses server-side pagination, search, status and supplier filters, and sorting.
+
+The production profile now fails closed without XSUAA and a configured HTTPS origin. [Hosted verification requirements](m5/IDENTITY_BOUNDARY.md) remain separate from the local development flow.
+
 | Milestone | Result |
 | --- | --- |
 | M0 — Managed environment | fnm selected Node 24.23.0/npm 11.21.3 in the approved managed shell. npm connectivity, Docker Linux engine/Compose, Docker image pull/run and GitHub terminal identity `Kaushik0307` were verified. Default sandbox DNS, Docker and loopback restrictions require the approved execution path. |

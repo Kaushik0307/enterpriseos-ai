@@ -1,0 +1,57 @@
+import { escape } from './forms.js';
+
+const configuration = {
+  requisitions: { search: 'title', date: 'modifiedAt', statuses: ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'ORDERED'] },
+  orders: { search: 'title', date: 'modifiedAt', statuses: ['OPEN', 'PART_RECEIVED', 'RECEIVED', 'CLOSED'] },
+  invoices: { search: 'reference', date: 'modifiedAt', statuses: ['MATCHED', 'EXCEPTION'] },
+  activity: { search: 'event', date: 'occurredAt' },
+};
+const orderLabels = { newest: 'Newest first', oldest: 'Oldest first', name: 'Alphabetical' };
+const sizes = [10, 25, 50];
+
+export const defaultList = () => ({ skip: 0, size: 25, search: '', status: '', supplier: '', sort: 'newest' });
+
+export function listQuery(view, criteria) {
+  const spec = configuration[view];
+  const filters = [];
+  const search = (view === 'activity' ? criteria.search.replace(/\s+/g, '_') : criteria.search).toLowerCase();
+  if (search) filters.push(`contains(tolower(${spec.search}),'${search.replaceAll("'", "''")}')`);
+  if (spec.statuses?.includes(criteria.status)) filters.push(`status eq '${criteria.status}'`);
+  if (spec.statuses && /^[a-f\d-]{36}$/i.test(criteria.supplier)) filters.push(`supplier_ID eq ${criteria.supplier}`);
+  const order = criteria.sort === 'name' ? `${spec.search} asc` :
+    `${spec.date} ${criteria.sort === 'oldest' ? 'asc' : 'desc'}`;
+  return { $orderby: `${order},ID asc`, $top: criteria.size, $skip: criteria.skip, $count: 'true',
+    ...(filters.length ? { $filter: filters.join(' and ') } : {}) };
+}
+
+function option(value, label, selected) {
+  return `<option value="${escape(value)}"${String(value) === String(selected) ? ' selected' : ''}>${escape(label)}</option>`;
+}
+
+export function listControls(view, criteria, suppliers, statusNames) {
+  const spec = configuration[view];
+  const supplier = spec.statuses ? `<label>Supplier<select name="supplier">
+    ${option('', 'All suppliers', criteria.supplier)}
+    ${suppliers.map(item => option(item.ID, item.name, criteria.supplier)).join('')}</select></label>` : '';
+  const status = spec.statuses ? `<label>Status<select name="status">
+    ${option('', 'All statuses', criteria.status)}
+    ${spec.statuses.map(value => option(value, statusNames[value], criteria.status)).join('')}</select></label>` : '';
+  return `<form class="record-controls" id="record-controls" aria-label="Record filters">
+    <label>Search<input type="search" name="search" maxlength="80" value="${escape(criteria.search)}"></label>
+    ${supplier}${status}
+    <label>Sort by<select name="sort">${Object.entries(orderLabels).map(([key, label]) => option(key, label, criteria.sort)).join('')}</select></label>
+    <label>Page size<select name="size">${sizes.map(size => option(size, size, criteria.size)).join('')}</select></label>
+    <div class="record-actions"><button class="secondary" type="submit">Apply filters</button>
+      <button class="text-button" id="reset-records" type="button">Reset</button></div>
+  </form>`;
+}
+
+export function listCriteria(form) {
+  const data = new FormData(form);
+  const size = Number(data.get('size'));
+  return {
+    skip: 0, size: sizes.includes(size) ? size : 25,
+    search: String(data.get('search') ?? '').trim().slice(0, 80),
+    status: data.get('status') ?? '', supplier: data.get('supplier') ?? '', sort: data.get('sort') ?? 'newest',
+  };
+}

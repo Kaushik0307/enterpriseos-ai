@@ -19,7 +19,7 @@ npm.cmd run dev
 
 Run `docker compose stop postgres` when finished. Use a separate disposable PostgreSQL database for automated testing. After applying the CDS schema there, set `ENTERPRISEOS_TEST_POSTGRES=1` and use `node --test test/procurement.test.cjs` following a build. The tests create transaction records.
 
-CDS schema deployment is the initial migration path. Freeze a migration artifact and exercise backup/restore before modifying a hosted database. Demo data in `db/data` is synthetic. Review seed policy separately for a hosted environment.
+Use the versioned [database rollout](m5/DATABASE_ROLLOUT.md) for new and legacy deployments. Back up and verify restore before migrating a persistent PostgreSQL environment. The hosted migration command does not seed demo data.
 
 ## Hosted configuration
 
@@ -32,3 +32,5 @@ The repository includes a production-profile container build and an XSUAA roles/
 5. Publish links and usage instructions only after the approved hosted verification. Keep a recording or static walkthrough as the ₹0 fallback.
 
 Local model reranking is optional. Select an approved Ollama model by setting `ENTERPRISEOS_OLLAMA_MODEL` with Ollama running on loopback. Keep the default deterministic retrieval for low-resource demos. The model has no tools and changes no records.
+
+[Hosted identity integration and verification](m5/IDENTITY_BOUNDARY.md).
