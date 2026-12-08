@@ -16,3 +16,21 @@ test('portfolio walkthrough changes scenarios and fits a mobile viewport', async
   await expect.poll(() => evidence.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('deployed CAP preview opens the synthetic exception and analytics without sign-in', async ({ page }) => {
+  const previewUrl = process.env.ENTERPRISEOS_PREVIEW_URL;
+  test.skip(!previewUrl, 'Provide the workbench URL for a deployed preview smoke check.');
+  await page.goto(previewUrl, { timeout: 90_000 });
+  await expect(page.getByRole('heading', { name: 'Purchasing overview' })).toBeVisible();
+  await expect(page.getByText('Read-only demo', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Switch account' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'INV-DEMO-01', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Invoices', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'INV-DEMO-01', exact: true }).click();
+  await expect(page.getByText('Line 1: billed units exceed received units.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review exception' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('navigation').getByRole('button', { name: 'Analytics', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Procurement analytics' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
+});
