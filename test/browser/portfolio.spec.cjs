@@ -20,6 +20,7 @@ test('portfolio walkthrough changes scenarios and fits a mobile viewport', async
 test('deployed CAP preview opens the synthetic exception and analytics without sign-in', async ({ page }) => {
   const previewUrl = process.env.ENTERPRISEOS_PREVIEW_URL;
   test.skip(!previewUrl, 'Provide the workbench URL for a deployed preview smoke check.');
+  test.setTimeout(120_000);
   await page.goto(previewUrl, { timeout: 90_000 });
   await expect(page.getByRole('heading', { name: 'Purchasing overview' })).toBeVisible();
   await expect(page.getByText('Read-only demo', { exact: true })).toBeVisible();

@@ -2,9 +2,9 @@
 
 Enterprise procurement workbench for requisitions, purchase orders, goods receipts, and invoice reconciliation. SAP CAP serves the CDS model and OData V4 endpoints. The browser workbench supports the operational workflow and a separate SAP Fiori elements report uses the same read model.
 
-[Live CAP preview](https://enterpriseos-ai-preview.onrender.com/workbench/) · [Portfolio walkthrough](https://kaushik0307.github.io/enterpriseos-ai/) · [Business and interview brief](docs/PORTFOLIO_BRIEF.md) · [Full project guide](docs/PROJECT_GUIDE.md)
+[Business and interview brief](docs/PORTFOLIO_BRIEF.md) · [Full project guide](docs/PROJECT_GUIDE.md) · [Portfolio walkthrough source](portfolio-site/) · [Deployment status](docs/status.md)
 
-The public preview is read-only and uses synthetic records. Run locally to create transactions and evaluate all workflow roles.
+The portfolio preview mode is read-only and uses synthetic records. Run the full local app to create transactions and evaluate all workflow roles.
 
 ## Run locally
 

@@ -6,7 +6,9 @@ The [acceptance review](qa/ACCEPTANCE_TEST_REPORT.md) passed the local M0–M4 g
 
 ## Advanced release on the development branch
 
-The portfolio release opens on a purchasing overview with live approval, order, receipt and exception queues. Each queue opens a filtered record view. The role chooser explains the responsibilities of each account. A separate [public preview](https://enterpriseos-ai-preview.onrender.com/workbench/) uses real CAP reads with synthetic fixtures and a fixed Auditor identity. It does not accept HTTP writes. The [portfolio brief](PORTFOLIO_BRIEF.md) describes business uses and includes resume wording.
+The portfolio release opens on a purchasing overview with live approval, order, receipt and exception queues. Each queue opens a filtered record view. The role chooser explains the responsibilities of each account. A separate [local portfolio preview](http://127.0.0.1:4191/workbench/) uses real CAP reads with synthetic fixtures and a fixed Auditor identity. The preview rejects write requests. The [portfolio brief](PORTFOLIO_BRIEF.md) describes business uses and includes resume wording.
+
+The source is on [GitHub](https://github.com/Kaushik0307/enterpriseos-ai) in a private repository. Public source visibility and hosting await approval. The local verification passed 25 Node, 17 PostgreSQL and 11 Edge tests, plus a separate production-mode preview browser smoke test. [Release Node evidence](release-node-results.txt) · [PostgreSQL evidence](release-postgres-results.txt) · [Edge evidence](release-edge-results.txt).
 
 The [versioned database rollout](m5/DATABASE_ROLLOUT.md) adds legacy migration, protected SQLite copies, an authenticated action idempotency ledger, database indexes, backup/restore checks and bounded connection pooling. The procurement workflow now supports draft revisions, resubmission, multiple invoices, allocation against received and ordered quantities, and buyer closure after all lines match. The workbench uses server-side pagination, search, status and supplier filters, and sorting.
 

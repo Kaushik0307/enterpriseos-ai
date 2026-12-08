@@ -2,7 +2,7 @@
 
 EnterpriseOS AI is a SAP CAP procurement and invoice-control workbench for teams that need to know who approved a purchase, what arrived, and whether the invoice should be cleared. It follows a purchase from request to approval, purchase order, goods receipt, invoice match, exception resolution and order closure.
 
-[Live CAP workbench](https://enterpriseos-ai-preview.onrender.com/workbench/) · [Public walkthrough](https://kaushik0307.github.io/enterpriseos-ai/) · [Run and test the full application](PROJECT_GUIDE.md)
+[Local CAP preview](http://127.0.0.1:4191/workbench/) · [Walkthrough source](../portfolio-site/) · [Run and test the full application](PROJECT_GUIDE.md) · [Publication status](status.md)
 
 ## Who would use it
 
@@ -28,8 +28,8 @@ For example, a maintenance team orders three units and receives two. A supplier 
 
 ## How to show it in an interview
 
-1. Open the hosted workbench and show how an invoice exception links to its transaction. Show analytics and the activity log.
-2. Use the public walkthrough to show approval and reconciliation. For hands-on writes, run the local app and switch among the synthetic roles.
+1. Open the read-only workbench and show how an invoice exception links to its transaction. Show analytics and the activity log.
+2. Use the walkthrough to show approval and reconciliation. For hands-on writes, run the local app and switch among the synthetic roles.
 3. Explain how three-way matching works and where the transaction boundaries are. Start with [CDS services](../srv/procurement.cds), [workflow handlers](../srv/workflow.ts), [notifications](../srv/notifications.ts) and the [migration runbook](m5/DATABASE_ROLLOUT.md).
 4. Describe a trade-off. SQLite makes local evaluation simple. PostgreSQL supplies an independently tested deployment path and durable shared storage. The public auditor preview uses synthetic in-memory data and HTTP read-only access.
 
@@ -42,4 +42,4 @@ For example, a maintenance team orders three units and receives two. A supplier 
 
 ### Release scope
 
-The read-only public CAP preview is backed by real OData requests against synthetic in-memory data. The write-enabled local application supports demo profiles and SQLite or PostgreSQL. Hosted XSUAA, S/4HANA connectivity, live model and RAG, OCR, anomaly detection and configurable SLA workflows remain future milestones. The current policy assistant has a verified deterministic retrieval path with citations.
+The read-only CAP preview is backed by real OData requests against synthetic in-memory data. The write-enabled local application supports demo profiles and SQLite or PostgreSQL. Hosted XSUAA, S/4HANA connectivity, live model and RAG, OCR, anomaly detection and configurable SLA workflows remain future milestones. The current policy assistant has a verified deterministic retrieval path with citations.

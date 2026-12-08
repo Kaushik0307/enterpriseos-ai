@@ -1,6 +1,6 @@
 # EnterpriseOS AI project guide
 
-[Live read-only CAP preview](https://enterpriseos-ai-preview.onrender.com/workbench/) · [Portfolio walkthrough](https://kaushik0307.github.io/enterpriseos-ai/) · [Open the local workbench](http://127.0.0.1:4179/workbench/) · [Project brief](PORTFOLIO_BRIEF.md)
+[Local read-only CAP preview](http://127.0.0.1:4191/workbench/) · [Open the local workbench](http://127.0.0.1:4179/workbench/) · [Project brief](PORTFOLIO_BRIEF.md) · [Publication status](status.md)
 
 EnterpriseOS AI is a SAP CAP procure-to-pay application. Requisitions become orders after approval, receivers record goods against those orders, and Accounts payable checks invoice quantities and prices against the orders and receipts. The system records changes in the audit trail. Select a role to open the purchasing overview. Use its queues to reach filtered records or open Requisitions to start a hands-on transaction in the local app.
 
@@ -66,6 +66,8 @@ npm.cmd audit --omit=dev
 Use installed Edge or run `npx.cmd playwright install chromium` and leave `ENTERPRISEOS_BROWSER_CHANNEL` unset. Leave `ENTERPRISEOS_TEST_FIORI` unset when offline. To include the read-only check of `INV-DEMO-01` in an already running original demo, set `ENTERPRISEOS_QA_LIVE=1` before the Edge suite. This optional test expects port 4177. The managed terminal may need its approved local network execution path for loopback tests. Keep generated database files and personal records out of source control.
 
 The suites cover authorization boundaries, stale writes and duplicate commands, quantity allocation, reconciliation, analytics, notification retries and restart persistence, focus and reduced motion. Review [Node results](workflow/node-results.txt), [PostgreSQL results](workflow/postgres-results.txt), [Edge results](workflow/edge-results.txt), the [desktop inbox](workflow/notifications.png) and the [mobile workbench](workflow/mobile-workbench.png).
+
+For the current portfolio release, see [Node results](release-node-results.txt), [PostgreSQL results](release-postgres-results.txt) and [Edge results](release-edge-results.txt). To smoke-test a running preview in Edge, set `ENTERPRISEOS_PREVIEW_URL` to its workbench URL, then run `npx.cmd playwright test test/browser/portfolio.spec.cjs`.
 
 ## Requirements and release boundaries
 
