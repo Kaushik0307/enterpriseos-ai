@@ -3,23 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#20282e">
+  <meta name="theme-color" content="#151b2d">
   <title>EnterpriseOS AI · Procurement</title>
   <link rel="stylesheet" href="/workbench/styles.css">
+  <link rel="stylesheet" href="/workbench/release.css">
   <script type="module" src="/workbench/app.js"></script>
 </head>
 <body>
   <a href="#main" class="skip">Skip to content</a>
-  <aside class="sidebar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">E</span><div><strong>EnterpriseOS AI</strong><span>Procurement</span></div></div>
+  <aside class="sidebar" aria-label="Workspace sidebar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><div><strong>EnterpriseOS AI</strong><span>Procurement operations</span></div></div>
     <nav id="navigation" aria-label="Procurement sections" hidden>
-      <button data-view="requisitions" aria-current="page">Requisitions</button>
-      <button data-view="orders">Purchase orders</button>
-      <button data-view="invoices">Invoices</button>
-      <button data-view="analytics" hidden>Analytics</button>
-      <button data-view="notifications" hidden>Notifications</button>
-      <button data-view="activity">Activity log</button>
-      <button data-view="policy">Policy assistant</button>
+      <button data-view="overview"><span aria-hidden="true">◫</span>Overview</button>
+      <button data-view="requisitions"><span aria-hidden="true">▤</span>Requisitions</button>
+      <button data-view="orders"><span aria-hidden="true">▱</span>Purchase orders</button>
+      <button data-view="invoices"><span aria-hidden="true">◧</span>Invoices</button>
+      <button data-view="analytics" hidden><span aria-hidden="true">◩</span>Analytics</button>
+      <button data-view="notifications" hidden><span aria-hidden="true">○</span>Notifications</button>
+      <button data-view="activity"><span aria-hidden="true">≡</span>Activity log</button>
+      <button data-view="policy"><span aria-hidden="true">◇</span>Policy assistant</button>
     </nav>
     <div class="side-footer" id="sidebar-footer" hidden>
       <a href="/fiori/">Fiori requisition report <span aria-hidden="true">↗</span></a>
@@ -40,15 +42,28 @@
     <div id="editor-content"></div>
   </dialog>
   <template id="login-template">
-    <section class="welcome">
-      <h1>Procurement workspace</h1>
-      <p>Manage requisitions, receiving and invoice reconciliation.</p>
-      <form id="start-session">
-        <label for="profile">Demo account</label>
-        <select id="profile" name="profile"></select>
-        <button class="primary" type="submit">Open workspace</button>
-      </form>
-      <p class="quiet">This local workspace uses synthetic records.</p>
+    <section class="entry-grid">
+      <div class="entry-story">
+        <p class="eyebrow">Procure to pay</p>
+        <h1>Every purchase.<br>A clear trail.</h1>
+        <p>Follow a purchase from the first approval to the final invoice match.</p>
+        <ol class="match-map" aria-label="Purchase lifecycle">
+          <li><span>01</span> Request &amp; approve</li>
+          <li><span>02</span> Order &amp; receive</li>
+          <li><span>03</span> Match the invoice</li>
+        </ol>
+      </div>
+      <div class="entry-form">
+        <h2>Open the workspace</h2>
+        <p>Choose a role to see its part of the purchase workflow.</p>
+        <form id="start-session">
+          <label for="profile">Demo account</label>
+          <select id="profile" name="profile" aria-describedby="profile-description"></select>
+          <p id="profile-description" class="quiet"></p>
+          <button class="primary" type="submit">Open workspace</button>
+        </form>
+        <p class="quiet entry-note">The local demo uses synthetic records.</p>
+      </div>
     </section>
   </template>
 </body>

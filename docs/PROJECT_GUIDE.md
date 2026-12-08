@@ -1,8 +1,8 @@
 # EnterpriseOS AI project guide
 
-[Open the advanced workbench](http://127.0.0.1:4179/workbench/) · [Open the Fiori requisition report](http://127.0.0.1:4179/fiori/) · [Current status](status.md) · [Evidence](workflow/NOTIFICATIONS.md#evidence-and-remaining-workflow)
+[Live read-only CAP preview](https://enterpriseos-ai-preview.onrender.com/workbench/) · [Portfolio walkthrough](https://kaushik0307.github.io/enterpriseos-ai/) · [Open the local workbench](http://127.0.0.1:4179/workbench/) · [Project brief](PORTFOLIO_BRIEF.md)
 
-EnterpriseOS AI is a local SAP CAP procure-to-pay application. Requisitions become orders after approval, receivers record goods against those orders, and Accounts payable checks invoice quantities and prices against the orders and receipts. The system records changes in the audit trail. Use the built-in synthetic accounts to observe how the same transaction looks to each role.
+EnterpriseOS AI is a SAP CAP procure-to-pay application. Requisitions become orders after approval, receivers record goods against those orders, and Accounts payable checks invoice quantities and prices against the orders and receipts. The system records changes in the audit trail. Select a role to open the purchasing overview. Use its queues to reach filtered records or open Requisitions to start a hands-on transaction in the local app.
 
 ## Start from the repository
 

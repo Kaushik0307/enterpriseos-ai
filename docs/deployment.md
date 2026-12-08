@@ -36,3 +36,9 @@ The repository includes a production-profile container build and an XSUAA roles/
 Local model reranking is optional. Select an approved Ollama model by setting `ENTERPRISEOS_OLLAMA_MODEL` with Ollama running on loopback. Keep the default deterministic retrieval for low-resource demos. The model has no tools and changes no records.
 
 [Hosted identity integration and verification](m5/IDENTITY_BOUNDARY.md).
+
+## Public portfolio preview
+
+Build with `npm ci && npm run build` and start with `npm run preview:public`. This separate entry point uses a fresh in-memory SQLite database, generates synthetic fixtures on every start and creates a fixed CAP Auditor principal for one organization. It rejects HTTP write methods before routing, and its startup config is independent of the production XSUAA entry point. Use `/workbench/config` as a readiness endpoint.
+
+On Render select a Node web service and the Free plan explicitly. No external database, disk, XSUAA credential or worker is required for this preview. The free instance may sleep when idle. The GitHub Pages walkthrough in `portfolio-site/` remains available independently of the preview.

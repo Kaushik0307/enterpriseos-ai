@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17213e">
+  <meta name="description" content="Explore EnterpriseOS AI, a SAP CAP procurement portfolio project covering approvals, receipts, invoice matching and auditability.">
+  <title>EnterpriseOS AI · Procurement case study</title>
+  <link rel="stylesheet" href="site.css">
+  <script src="walkthrough.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="wrap mast-inner">
+      <a class="wordmark" href="./"><i aria-hidden="true"></i> EnterpriseOS AI</a>
+      <nav aria-label="Case study"><a href="#walkthrough">Walkthrough</a><a href="#engineering">Engineering</a>
+        <a href="https://github.com/Kaushik0307/enterpriseos-ai">Source ↗</a></nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">SAP CAP portfolio case study</p>
+          <h1>Every purchase.<br><em>A clear trail.</em></h1>
+          <p>EnterpriseOS AI connects purchase approvals, goods receipts and invoice reconciliation in one audited workflow.</p>
+          <div class="hero-actions"><a class="button" href="https://enterpriseos-ai-preview.onrender.com/workbench/">Open live workbench <span aria-hidden="true">↗</span></a>
+            <a href="#walkthrough">Walk through the workflow ↓</a></div>
+        </div>
+        <figure class="hero-preview">
+          <a href="media/overview.png"><img src="media/overview.png" alt="EnterpriseOS AI purchasing overview with purchase queues, invoice exceptions and an activity feed" width="1280" height="720"></a>
+          <figcaption>Workday view · Procurement queues and invoice exceptions</figcaption>
+        </figure>
+      </div>
+    </section>
+    <div class="wrap content">
+      <section id="walkthrough" aria-labelledby="walkthrough-title">
+        <div class="section-heading"><p class="eyebrow">Guided walkthrough</p><h2>From request to reconciliation</h2>
+          <p>Explore real screenshots from a test run with synthetic records. This walkthrough runs in your browser. The repository contains the runnable CAP application.</p></div>
+        <div class="story">
+          <div class="stage-list" aria-label="Workflow stages">
+            <button type="button" aria-pressed="true" data-stage="approval"><span>01</span> Approve a request</button>
+            <button type="button" aria-pressed="false" data-stage="overview"><span>02</span> Triage the work</button>
+            <button type="button" aria-pressed="false" data-stage="exception"><span>03</span> Review a mismatch</button>
+            <button type="button" aria-pressed="false" data-stage="analytics"><span>04</span> Analyse spend</button>
+          </div>
+          <div class="scene">
+            <div class="scene-copy" aria-live="polite"><h3 id="scene-title">Approve a request</h3>
+              <p id="scene-description">An approver reviews a submitted requisition within their currency-specific spending limit. The requester receives the decision in their inbox.</p></div>
+            <a id="scene-zoom" href="media/approval.png"><img id="scene-image" src="media/approval.png" loading="lazy" alt="Approval confirmation in the procurement workbench" width="1280" height="720">
+              <span class="enlarge">Open full screenshot ↗</span></a>
+          </div>
+        </div>
+      </section>
+      <section id="engineering" aria-labelledby="engineering-title" class="engineering">
+        <div class="section-heading"><p class="eyebrow">Engineering</p><h2 id="engineering-title">Controls built into the workflow</h2></div>
+        <div class="engineering-grid">
+          <article><h3>Buying controls</h3><p>Separate requester, approver, buyer, receiving and accounts payable roles. Match order, receipt and invoice quantities before closure.</p></article>
+          <article><h3>Reliable writes</h3><p>Version checks prevent stale updates. Idempotency keys and transaction boundaries guard repeated commands and keep the audit trail complete.</p></article>
+          <article><h3>Operational recovery</h3><p>Versioned PostgreSQL migrations, legacy SQLite copy upgrades, backup restoration and a durable in-app notification queue with retries.</p></article>
+        </div>
+        <p class="stack">SAP CAP + CDS / OData V4 / TypeScript / Node.js / PostgreSQL / SQLite / SAP Fiori elements / Docker / Playwright</p>
+        <div class="footer-actions">
+          <a class="button" href="https://github.com/Kaushik0307/enterpriseos-ai/blob/main/docs/PORTFOLIO_BRIEF.md">Read the project brief ↗</a>
+          <a href="https://github.com/Kaushik0307/enterpriseos-ai/blob/main/docs/PROJECT_GUIDE.md">Run and test locally ↗</a>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap site-footer">EnterpriseOS AI · Portfolio project by Kaushik0307</footer>
+</body>
+</html>

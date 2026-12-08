@@ -9,6 +9,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/metadata.cjs",
     "start": "cds-serve",
+    "preview:public": "node scripts/serve-preview.cjs",
     "dev": "npm run build && npm start",
     "test": "npm run build && node --test test/*.test.cjs",
     "test:browser": "npm run build && playwright test",

@@ -21,7 +21,8 @@ test.afterAll(async () => {
 async function startDemo(page) {
   await page.goto(base + '/workbench/');
   await page.getByRole('button', { name: 'Open workspace' }).click();
-  await expect(page.getByRole('heading', { name: 'Requisitions', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Purchasing overview', exact: true })).toBeVisible();
+  await openSection(page, 'Requisitions');
 }
 
 async function switchAccount(page, role) {
@@ -49,6 +50,12 @@ async function evidence(page, name) {
   }
 }
 
+async function portfolioEvidence(page, name) {
+  if (process.env.ENTERPRISEOS_PORTFOLIO_EVIDENCE === '1') {
+    await page.screenshot({ path: join('portfolio-site', 'media', name + '.png'), animations: 'disabled' });
+  }
+}
+
 test('runs the procurement workflow through the workbench and isolates Harbor data', async ({ page }, info) => {
   const browserErrors = [];
   page.on('pageerror', error => browserErrors.push(error.message));
@@ -57,6 +64,7 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await page.goto(base + '/workbench/');
   await expect(page.getByRole('button', { name: 'Open workspace' })).toBeVisible();
   await evidence(page, '01-landing');
+  await portfolioEvidence(page, 'workspace');
   await startDemo(page);
   await evidence(page, '02-dashboard');
   await page.getByRole('button', { name: 'New requisition' }).click();
@@ -78,6 +86,7 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await page.getByRole('button', { name: title, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Approve', exact: true }).click();
   await evidence(page, '05-approval');
+  await portfolioEvidence(page, 'approval');
   await page.getByRole('button', { name: 'Approve requisition' }).click();
   await expect(page.getByRole('status')).toHaveText('Requisition approved.');
 
@@ -126,7 +135,15 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await page.getByRole('button', { name: `INV-${suffix}` }).click();
   await expect(page.getByText('Line 1: billed units exceed received units.')).toBeVisible();
   await evidence(page, '09-invoice-exception');
+  await portfolioEvidence(page, 'exception');
   await page.getByRole('button', { name: 'Close dialog' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Purchasing overview' })).toBeVisible();
+  await expect(page.getByRole('button', { name: `INV-${suffix}`, exact: true })).toBeVisible();
+  await portfolioEvidence(page, 'overview');
+  await page.getByRole('button', { name: `INV-${suffix}`, exact: true }).click();
+  await expect(page.getByLabel('Search')).toHaveValue(`INV-${suffix}`);
+  await expect(page.getByRole('button', { name: `INV-${suffix}`, exact: true })).toBeVisible();
   await openSection(page, 'Policy assistant');
   await page.getByLabel('Policy question').fill('Which policy covers duplicate invoice references?');
   await page.getByRole('button', { name: 'Find policy' }).click();
@@ -191,8 +208,8 @@ test('loads local Anime.js motion, honors reduced motion and keeps dialog focus'
       return original.apply(this, args);
     };
   });
-  await startDemo(page);
   const response = page.waitForResponse(result => result.url() === `${base}/workbench/assets/anime.esm.min.js`);
+  await startDemo(page);
   await page.getByRole('button', { name: 'New requisition' }).click();
   expect((await response).ok()).toBeTruthy();
   await expect(page.getByLabel('Title')).toBeFocused();
@@ -410,6 +427,7 @@ test('displays persisted analytics, exports supplier commitments and drills into
   ]);
   expect(download.suggestedFilename()).toBe('supplier-commitments.csv');
   if (process.env.ENTERPRISEOS_M6_EVIDENCE === '1') await page.screenshot({ path: 'docs/m6/procurement-analytics.png' });
+  await portfolioEvidence(page, 'analytics');
   await page.getByRole('button', { name: 'Northline Industrial', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Purchase orders', exact: true })).toBeVisible();
   await expect(page.getByText(/^Report period/)).toBeVisible();

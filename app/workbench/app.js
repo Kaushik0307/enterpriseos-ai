@@ -3,9 +3,11 @@ import { defaultList, listControls, listCriteria, listQuery } from './record-lis
 import { mountAnalytics } from './analytics.js';
 import { renderNotifications } from './notifications.js';
 import { settleIn } from './motion.js';
+import { mountOverview } from './overview.js';
 
 const apiRoot = '/odata/v4/procurement/';
 const sections = {
+  overview: ['Overview', 'Current purchasing activity and exceptions.'],
   requisitions: ['Requisitions', 'Prepare requests and track purchasing approvals.', 'Requisitions'],
   orders: ['Purchase orders', 'Track issued orders and deliveries.', 'PurchaseOrders'],
   invoices: ['Invoices', 'Review three-way matches and resolve exceptions.', 'Invoices'],
@@ -23,6 +25,15 @@ const profiles = {
   auditor: 'Auditor',
   harbor: 'Harbor requester',
 };
+const profileDescriptions = {
+  requester: 'Create purchase requests and follow their decisions.',
+  approver: 'Review submitted requests against your approval limit.',
+  buyer: 'Issue purchase orders and close fully matched orders.',
+  receiver: 'Record full and partial deliveries against purchase orders.',
+  ap: 'Match invoices to purchase orders and receipts, then resolve exceptions.',
+  auditor: 'Review purchasing activity, analytics and the Fiori report.',
+  harbor: 'Explore a separate organization with its own records.',
+};
 const organizations = { ASTER: 'Aster Manufacturing', HARBOR: 'Harbor Supply Co.' };
 const statusNames = {
   DRAFT: 'Draft', SUBMITTED: 'Submitted', APPROVED: 'Approved', REJECTED: 'Rejected', ORDERED: 'Ordered',
@@ -36,7 +47,7 @@ const workspace = document.querySelector('#workspace');
 const dialog = document.querySelector('#editor');
 const editorContent = document.querySelector('#editor-content');
 const state = {
-  localDemo: false, profile: 'requester', auth: null, user: null, view: 'requisitions',
+  localDemo: false, profile: 'requester', auth: null, user: null, view: 'overview',
   rows: [], suppliers: [], revision: 0, lists: new Map(),
 };
 
@@ -117,10 +128,10 @@ function accountOptions(selected) {
 async function signIn(profile) {
   const authorization = `Basic ${btoa(`demo.${profile}:workbench-demo`)}`;
   const session = await api('session()', undefined, authorization);
+  state.view = state.user ? 'requisitions' : 'overview';
   state.auth = authorization;
   state.user = session;
   state.profile = profile;
-  state.view = 'requisitions';
   state.rows = [];
   state.suppliers = [];
   state.lists.clear();
@@ -135,6 +146,11 @@ function login() {
   content.setAttribute('aria-busy', 'false');
   const form = document.querySelector('#start-session');
   form.elements.profile.innerHTML = accountOptions(state.profile);
+  const describe = () => {
+    form.querySelector('#profile-description').textContent = profileDescriptions[form.elements.profile.value];
+  };
+  form.elements.profile.addEventListener('change', describe);
+  describe();
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const button = form.querySelector('button');
@@ -147,17 +163,19 @@ function login() {
 
 function renderShell() {
   nav.hidden = false;
-  document.querySelector('#sidebar-footer').hidden = false;
+  document.querySelector('#sidebar-footer').hidden = !!state.publicPreview;
   workspace.textContent = organizations[state.user.organization] ?? state.user.organization;
   for (const button of nav.querySelectorAll('button')) {
     if (button.dataset.view === 'analytics') {
       button.hidden = !state.procurementAnalytics || !['Approver', 'Buyer', 'AccountsPayable', 'Auditor'].some(role);
     }
     if (button.dataset.view === 'notifications') button.hidden = !state.notificationCenter;
+    if (button.dataset.view === 'policy') button.hidden = !!state.publicPreview;
     if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  account.innerHTML = `<span class="user-role">${escape(state.localDemo ? profiles[state.profile] : state.user.username)}</span>
+  account.innerHTML = `<span class="user-role">${escape(state.localDemo ? profiles[state.profile] : state.publicPreview ? 'Auditor' : state.user.username)}</span>
+    ${state.publicPreview ? '<span class="preview-label">Read-only demo</span>' : ''}
     ${state.localDemo ? '<button class="secondary" id="switch-account" type="button">Switch account</button>' : ''}`;
   account.querySelector('#switch-account')?.addEventListener('click', openSwitcher);
 }
@@ -176,6 +194,18 @@ async function refresh() {
   const view = state.view;
   const definition = sections[view];
   content.setAttribute('aria-busy', 'true');
+  if (view === 'overview') {
+    const panel = document.createElement('div');
+    content.replaceChildren(panel);
+    await mountOverview(panel, api, {
+      organization: organizations[state.user.organization] ?? state.user.organization,
+      roles: state.user.roles,
+      analytics: state.procurementAnalytics,
+      navigate,
+    });
+    if (current === state.revision) content.setAttribute('aria-busy', 'false');
+    return;
+  }
   if (view === 'notifications') {
     content.innerHTML = heading(definition);
     const panel = document.createElement('div');
@@ -218,15 +248,10 @@ async function refresh() {
   const [, , entity] = definition;
   const criteria = state.lists.get(view) ?? defaultList();
   try {
-    const requests = [
+    const [result, directory] = await Promise.all([
       api(query(entity, listQuery(view, criteria))),
       api(query('Suppliers', { $orderby: 'name', $top: 100 })),
-      api('Requisitions/$count'),
-      api(query('Requisitions/$count', { $filter: "status eq 'SUBMITTED'" })),
-      api(query('PurchaseOrders/$count', { $filter: "status ne 'RECEIVED'" })),
-      api(query('Invoices/$count', { $filter: "status eq 'EXCEPTION'" })),
-    ];
-    const [result, directory, ...metrics] = await Promise.all(requests);
+    ]);
     if (current !== state.revision) return;
     const total = Number(result['@odata.count'] ?? result.value.length);
     if (criteria.skip >= total && criteria.skip > 0) {
@@ -235,7 +260,7 @@ async function refresh() {
     }
     state.rows = result.value;
     state.suppliers = directory.value;
-    renderList(definition, view, total, metrics, criteria);
+    renderList(definition, view, total, criteria);
   } catch (error) {
     if (current === state.revision) {
       content.innerHTML = heading(definition) + '<div class="panel empty"><p>Records could not be loaded.</p><button id="retry" class="secondary" type="button">Try again</button></div>';
@@ -247,9 +272,8 @@ async function refresh() {
   }
 }
 
-function renderList(definition, view, total, metrics, criteria) {
+function renderList(definition, view, total, criteria) {
   const columns = tables[view];
-  const metricNames = ['Requisitions', 'Awaiting approval', 'Orders in progress', 'Invoice exceptions'];
   const create = view === 'requisitions' && role('Requester')
     ? '<button class="primary" id="create-request" type="button">New requisition</button>' : '';
   const rows = state.rows.map(row => `<tr>${columns.map(([, render, className]) =>
@@ -258,9 +282,6 @@ function renderList(definition, view, total, metrics, criteria) {
     ? `Showing ${criteria.skip + 1}–${criteria.skip + state.rows.length} of ${total}`
     : 'No matching records';
   content.innerHTML = heading(definition, create) + `
-    <section class="stats" aria-label="Procurement totals">
-      ${metricNames.map((name, index) => `<div class="stat${index === 3 ? ' warning' : ''}"><span>${name}</span><strong>${escape(metrics[index])}</strong></div>`).join('')}
-    </section>
     <section class="panel" aria-label="${escape(definition[0])}">
       <div class="panel-header"><h2>Records</h2><p class="quiet">${escape(resultLabel)}</p></div>
       ${listControls(view, criteria, state.suppliers, statusNames)}
@@ -489,14 +510,16 @@ async function policySearch(event) {
   }
 }
 
-nav.addEventListener('click', async event => {
-  const view = event.target.closest('[data-view]')?.dataset.view;
-  if (!view || view === state.view) return;
+async function navigate(view, filters) {
+  if (!view || (view === state.view && !filters)) return;
+  if (filters) state.lists.set(view, { ...defaultList(), ...filters });
   state.view = view;
   message('');
   await refresh();
   if (state.view === view) void settleIn(content.querySelector('h1'));
-});
+}
+
+nav.addEventListener('click', event => void navigate(event.target.closest('[data-view]')?.dataset.view));
 
 async function initialize() {
   try {
@@ -504,6 +527,7 @@ async function initialize() {
     if (!response.ok) throw new Error('Workspace configuration is unavailable.');
     const configuration = await response.json();
     state.localDemo = configuration.localDemo;
+    state.publicPreview = configuration.publicPreview === true;
     state.revisionWorkflow = configuration.revisionWorkflow === true;
     state.partialInvoicing = configuration.partialInvoicing === true;
     state.procurementAnalytics = configuration.procurementAnalytics === true;

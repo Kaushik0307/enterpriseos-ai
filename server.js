@@ -2,9 +2,11 @@ const path = require('node:path');
 const cds = require('@sap/cds');
 const express = require('express');
 const { assertHostedIdentity } = require('./srv/hosted-identity.cjs');
+const previewApps = new WeakSet();
 
 cds.on('bootstrap', app => {
   app.disable('x-powered-by');
+  const publicPreview = previewApps.has(app);
   const localIdentity = cds.env.requires.auth.kind === 'mocked';
   const loopbacks = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
   const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
@@ -13,6 +15,9 @@ cds.on('bootstrap', app => {
     response.set('X-Content-Type-Options', 'nosniff');
     response.set('X-Frame-Options', 'DENY');
     response.set('Referrer-Policy', 'no-referrer');
+    if (publicPreview && !['GET', 'HEAD'].includes(request.method)) {
+      return response.set('Allow', 'GET, HEAD').status(405).json({ error: { message: 'The portfolio preview is read-only.' } });
+    }
     if (localIdentity && (!loopbacks.has(request.socket.remoteAddress) || !localHost.test(request.headers.host ?? ''))) {
       return response.status(403).json({ error: { message: 'The demo is available only on this computer.' } });
     }
@@ -33,7 +38,7 @@ cds.on('bootstrap', app => {
   app.get('/workbench/config', (_request, response) => {
     response.set('Cache-Control', 'no-store').json({
       localDemo: localIdentity, revisionWorkflow: true, partialInvoicing: true, procurementAnalytics: true,
-      notificationCenter: process.env.ENTERPRISEOS_NOTIFICATION_WORKER === '1',
+      notificationCenter: !publicPreview && process.env.ENTERPRISEOS_NOTIFICATION_WORKER === '1', publicPreview,
     });
   });
   app.get('/workbench/assets/anime.esm.min.js', (_request, response) => {
@@ -43,7 +48,7 @@ cds.on('bootstrap', app => {
     response.set('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     next();
   }, express.static(path.join(__dirname, 'app', 'workbench')));
-  app.use('/fiori', express.static(path.join(__dirname, 'app', 'fiori')));
+  if (!publicPreview) app.use('/fiori', express.static(path.join(__dirname, 'app', 'fiori')));
   app.get('/', (_request, response) => response.redirect('/workbench/'));
 });
 
@@ -56,4 +61,13 @@ module.exports = options => {
     server.once('close', startNotificationWorker(cds.db));
     return server;
   });
+};
+
+module.exports.publicPreview = async options => {
+  const app = express();
+  previewApps.add(app);
+  cds.env.requires.db = { kind: 'sqlite', impl: '@cap-js/sqlite', credentials: { url: ':memory:' } };
+  cds.env.requires.auth = { kind: 'public-preview', impl: 'srv/public-preview-auth.cjs' };
+  cds.once('served', () => require('./scripts/preview-fixtures.cjs')(cds.db));
+  return cds.server({ ...options, app, in_memory: true, cors: false, static: false, index: false });
 };
