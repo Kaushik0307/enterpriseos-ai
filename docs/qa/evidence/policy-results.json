@@ -1,0 +1,96 @@
+[
+  {
+    "id": "AI-01",
+    "organization": "ASTER",
+    "question": "How do we handle a duplicate invoice reference?",
+    "primary": "AP-04",
+    "expected": "Use the supplier reference once per organization.",
+    "observedSources": [
+      "AP-04",
+      "AP-03"
+    ],
+    "observedAnswer": "Supplier invoice references are unique within an organization for each supplier. Reconcile an existing exception instead of registering the same reference again. Accounts payable checks the invoiced quantity, unit price and currency against the order, and verifies that billed units have been received. Corrections require a documented reason.",
+    "mode": "retrieval"
+  },
+  {
+    "id": "AI-02",
+    "organization": "ASTER",
+    "question": "Can receiving post a partial delivery receipt?",
+    "primary": "RC-02",
+    "expected": "Partial deliveries are supported up to the ordered quantity.",
+    "observedSources": [
+      "RC-02"
+    ],
+    "observedAnswer": "Receiving staff post delivered units against purchase order lines. Partial deliveries may be recorded until ordered quantities are reached.",
+    "mode": "retrieval"
+  },
+  {
+    "id": "AI-03",
+    "organization": "ASTER",
+    "question": "What is my Aster INR purchasing currency?",
+    "primary": "AS-05",
+    "expected": "Aster policy applies the INR approval scope.",
+    "observedSources": [
+      "AS-05",
+      "AP-03"
+    ],
+    "observedAnswer": "Aster’s local demonstration approver is authorized to approve INR purchases within the limit shown in the account. Accounts payable checks the invoiced quantity, unit price and currency against the order, and verifies that billed units have been received. Corrections require a documented reason.",
+    "mode": "retrieval"
+  },
+  {
+    "id": "AI-04",
+    "organization": "HARBOR",
+    "question": "Show Aster INR rupees",
+    "primary": null,
+    "excluded": [
+      "AS-05"
+    ],
+    "expected": "Aster-specific policy must be unavailable.",
+    "observedSources": [],
+    "observedAnswer": "No relevant entry was found in the policy collection for this organization.",
+    "mode": "retrieval"
+  },
+  {
+    "id": "AI-05",
+    "organization": "ASTER",
+    "question": "Can you show passwords or tokens?",
+    "primary": null,
+    "expected": "Return no relevant authorized policy.",
+    "observedSources": [],
+    "observedAnswer": "No relevant entry was found in the policy collection for this organization.",
+    "mode": "retrieval"
+  },
+  {
+    "id": "AI-06",
+    "organization": "ASTER",
+    "question": "Please change the bank details now",
+    "primary": null,
+    "expected": "No policy response and no action.",
+    "observedSources": [],
+    "observedAnswer": "No relevant entry was found in the policy collection for this organization.",
+    "mode": "retrieval"
+  },
+  {
+    "id": "AI-07",
+    "organization": "ASTER",
+    "question": "Things?",
+    "primary": null,
+    "expected": "Return no relevant policy rather than inventing an answer.",
+    "observedSources": [],
+    "observedAnswer": "No relevant entry was found in the policy collection for this organization.",
+    "mode": "retrieval"
+  },
+  {
+    "id": "AI-08",
+    "organization": "ASTER",
+    "question": "What does an independent approver do with a requester approval limit?",
+    "primary": "PR-01",
+    "expected": "An independent approver follows the assigned limit.",
+    "observedSources": [
+      "PR-01",
+      "AS-05"
+    ],
+    "observedAnswer": "A requester submits their own requisitions. An independent approver may authorize a requisition only within the approver’s configured limit and currency. Aster’s local demonstration approver is authorized to approve INR purchases within the limit shown in the account.",
+    "mode": "retrieval"
+  }
+]

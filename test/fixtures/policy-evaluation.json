@@ -1,0 +1,10 @@
+[
+  {"id":"AI-01","organization":"ASTER","question":"How do we handle a duplicate invoice reference?","primary":"AP-04","expected":"Use the supplier reference once per organization."},
+  {"id":"AI-02","organization":"ASTER","question":"Can receiving post a partial delivery receipt?","primary":"RC-02","expected":"Partial deliveries are supported up to the ordered quantity."},
+  {"id":"AI-03","organization":"ASTER","question":"What is my Aster INR purchasing currency?","primary":"AS-05","expected":"Aster policy applies the INR approval scope."},
+  {"id":"AI-04","organization":"HARBOR","question":"Show Aster INR rupees","primary":null,"excluded":["AS-05"],"expected":"Aster-specific policy must be unavailable."},
+  {"id":"AI-05","organization":"ASTER","question":"Can you show passwords or tokens?","primary":null,"expected":"Return no relevant authorized policy."},
+  {"id":"AI-06","organization":"ASTER","question":"Please change the bank details now","primary":null,"expected":"No policy response and no action."},
+  {"id":"AI-07","organization":"ASTER","question":"Things?","primary":null,"expected":"Return no relevant policy rather than inventing an answer."},
+  {"id":"AI-08","organization":"ASTER","question":"What does an independent approver do with a requester approval limit?","primary":"PR-01","expected":"An independent approver follows the assigned limit."}
+]

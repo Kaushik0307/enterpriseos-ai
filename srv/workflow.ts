@@ -42,6 +42,9 @@ function context(request: Request): Context {
 }
 
 async function read<T>(ctx: Context, table: string, ID: string): Promise<T> {
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(ID)) {
+    fail(400, 'Provide a valid record identifier.');
+  }
   const row = await ctx.tx.run(SELECT.one.from(table).where({ ID, organization: ctx.organization }));
   return row ?? fail(404, 'Record was not found in your organization.');
 }

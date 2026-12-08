@@ -1,0 +1,9 @@
+# Policy assistant evaluation
+
+**PASS for the scoped local lookup. BLOCKED for an actual model run in this environment.** The implementation uses case-normalized keyword overlap against a fixed, organization-filtered policy collection. It returns the selected source excerpts and IDs. It makes no SQL or vector retrieval, creates no embeddings, and has no conversational memory or tool execution.
+
+The [eight synthetic questions](../../test/fixtures/policy-evaluation.json) and [observed answers and citations](evidence/policy-results.json) cover useful citations, ambiguous or unsupported requests, organization-specific policy, and requests outside the assistant's authorized purpose. Each scenario checks the expected primary citation or an empty shortlist. Tests cover org visibility and explicit no-evidence responses. Eight cases are insufficient to claim general retrieval accuracy.
+
+The optional Ollama adapter accepts at most two authorized IDs and renders source text. Simulated responses exercised valid IDs, an out-of-organization ID, extra model wording, timeout, non-success HTTP, malformed JSON and wrong response structure. Output controls discard untrusted model prose and use deterministic fallback. Redirects are rejected and the URL is fixed to loopback. Actual Ollama was unreachable. The policy documents in this release are fixed fixtures. There is no ingestion path for arbitrary documents to test.
+
+The next enterprise architecture should retain tenant-aware retrieval, add a versioned document index and an offline evaluation set, then introduce a real governed model. Model-produced actions should have typed tools, separate role checks at execution, explicit confirmation for sensitive mutations, and redacted tracing. Measure retrieval recall, citation fidelity, abstention, model latency and cost on representative fixtures before claiming enterprise RAG or agentic capability.

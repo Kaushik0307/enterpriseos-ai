@@ -113,6 +113,7 @@ async function signIn(profile) {
   state.view = 'requisitions';
   state.rows = [];
   state.suppliers = [];
+  content.replaceChildren();
   message('');
   await refresh();
 }

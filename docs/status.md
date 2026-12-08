@@ -2,6 +2,8 @@
 
 8 December 2026 | Local release milestone M0–M4 | Provider spend ₹0
 
+The [acceptance review](qa/ACCEPTANCE_TEST_REPORT.md) passed the local M0–M4 gate. It separately assessed [release readiness](qa/RELEASE_READINESS.md), including blocked public deployment. The original persistent demo was checked read-only. Verified fixes cover workbench account changes, database integrity for new deployments, UUID validation and optional model egress.
+
 | Milestone | Result |
 | --- | --- |
 | M0 — Managed environment | fnm selected Node 24.23.0/npm 11.21.3 in the approved managed shell. npm connectivity, Docker Linux engine/Compose, Docker image pull/run and GitHub terminal identity `Kaushik0307` were verified. Default sandbox DNS, Docker and loopback restrictions require the approved execution path. |

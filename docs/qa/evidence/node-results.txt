@@ -1,0 +1,18 @@
+✔ allowlists authorized source IDs and falls back on untrusted model output (71.8222ms)
+✔ evaluates deterministic answers, citations and unsupported requests (1.2931ms)
+✔ keeps the same answer when the optional model times out or returns an invalid response (4.6071ms)
+✔ preserves literal input and denies direct entity changes and cross-organization navigation (1044.5348ms)
+✔ rejects negative prices, invalid identifiers and resubmission of a rejected request (47.1129ms)
+✔ serializes competing approval and rejection and duplicate PO issuance (67.7529ms)
+✔ serializes invoice registration and reconciliation, with rollback of a rejected receipt (96.4132ms)
+✔ serves real CAP OData V4 and applies local identity and allowed organizations (86.7185ms)
+✔ rejects direct writes and an unauthorized role, invalid lines and cross-organization IDs (31.4484ms)
+✔ enforces separation of duties, the currency-specific limit and stale versions (32.2841ms)
+✔ runs requisition through partial delivery, exception and audited reconciliation (83.2656ms)
+✔ an order version permits only one concurrent receipt claim (40.9243ms)
+✔ policy answers cite authorized sources without a model or external account (7.0931ms)
+✔ limits repeated policy requests per authenticated account (21.0283ms)
+ℹ tests 14
+ℹ pass 14
+ℹ fail 0
+ℹ skipped 0

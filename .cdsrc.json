@@ -1,4 +1,5 @@
 {
+  "features": { "assert_integrity": "db" },
   "requires": {
     "[development]": {
       "db": { "kind": "sqlite", "credentials": { "url": ":memory:" } },

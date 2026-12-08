@@ -78,6 +78,93 @@ async function orderFixture() {
   return { draft, order, lines: rows.value };
 }
 
+test('preserves literal input and denies direct entity changes and cross-organization navigation', async () => {
+  const title = "QA <fixture> O'Brien";
+  const draft = await successful('requester', 'createRequisition', createInput({ title }));
+  const visible = await successful('auditor', `Requisitions(${draft.ID})?$expand=supplier`);
+  assert.equal(visible.title, title);
+  assert.equal(visible.supplier.organization, 'ASTER');
+  assert.equal((await call('harbor', `Requisitions(${draft.ID})?$expand=supplier`)).status, 404);
+  assert.ok([403, 405].includes((await call('requester', `Requisitions(${draft.ID})`, { status: 'APPROVED' }, { method: 'PATCH' })).status));
+  assert.ok([403, 405].includes((await call('auditor', `Requisitions(${draft.ID})`, undefined, { method: 'DELETE' })).status));
+  assert.equal((await call('harbor', 'decideRequisition', { ...key(draft, 'requisitionID'), approve: true })).status, 403);
+  assert.equal((await successful('auditor', `Requisitions(${draft.ID})`)).status, 'DRAFT');
+  const audit = (await successful('auditor', `AuditEvents?$filter=resource eq ${draft.ID}`)).value[0];
+  assert.ok([403, 405].includes((await call('auditor', `AuditEvents(${audit.ID})`, { detail: 'QA attempted edit' }, { method: 'PATCH' })).status));
+  assert.ok([403, 405].includes((await call('auditor', `AuditEvents(${audit.ID})`, undefined, { method: 'DELETE' })).status));
+  assert.equal((await successful('auditor', `AuditEvents(${audit.ID})`)).event, 'REQUISITION_CREATED');
+});
+
+test('rejects negative prices, invalid identifiers and resubmission of a rejected request', async () => {
+  const negative = createInput({ lines: [{ description: 'QA item', quantity: 1, unitPrice: '-2.00' }] });
+  assert.equal((await call('requester', 'createRequisition', negative)).status, 400);
+  assert.equal((await call('requester', 'createRequisition', createInput({ supplierID: randomUUID() }))).status, 404);
+  assert.equal((await call('requester', 'submitRequisition', { requisitionID: 'invalid', expectedVersion: 1 })).status, 400);
+  const draft = await successful('requester', 'createRequisition', createInput());
+  const submitted = await successful('requester', 'submitRequisition', key(draft, 'requisitionID'));
+  const rejected = await successful('approver', 'decideRequisition', {
+    ...key(submitted, 'requisitionID'), approve: false, reason: 'Scope requires a fresh request',
+  });
+  assert.equal(rejected.status, 'REJECTED');
+  assert.equal((await call('requester', 'submitRequisition', key(rejected, 'requisitionID'))).status, 409);
+  assert.equal((await successful('auditor', `Requisitions(${draft.ID})`)).status, 'REJECTED');
+});
+
+function expectOneCommit(responses) {
+  assert.equal(responses.filter(result => result.status >= 200 && result.status < 300).length, 1);
+  assert.deepEqual(responses.filter(result => result.status >= 400).map(result => result.status), [409]);
+}
+
+test('serializes competing approval and rejection and duplicate PO issuance', async () => {
+  const draft = await successful('requester', 'createRequisition', createInput());
+  const submitted = await successful('requester', 'submitRequisition', key(draft, 'requisitionID'));
+  expectOneCommit(await Promise.all([true, false].map(approve => call('approver', 'decideRequisition', {
+    ...key(submitted, 'requisitionID'), approve, reason: 'Competing decision fixture',
+  }))));
+  const decisions = (await successful('auditor', `AuditEvents?$filter=resource eq ${draft.ID}`)).value;
+  assert.equal(decisions.filter(audit => /_(APPROVED|REJECTED)$/.test(audit.event)).length, 1);
+  const second = await successful('requester', 'createRequisition', createInput());
+  const next = await successful('requester', 'submitRequisition', key(second, 'requisitionID'));
+  const approved = await successful('approver', 'decideRequisition', { ...key(next, 'requisitionID'), approve: true });
+  expectOneCommit(await Promise.all([1, 2].map(() => call('buyer', 'issueOrder', key(approved, 'requisitionID')))));
+  assert.equal((await successful('auditor', `PurchaseOrders?$filter=requisition_ID eq ${second.ID}`)).value.length, 1);
+});
+
+test('serializes invoice registration and reconciliation, with rollback of a rejected receipt', async () => {
+  const { order, lines } = await orderFixture();
+  const receipt = { ...key(order, 'orderID'), reference: ref('QA-GR'),
+    lines: [{ orderLine: lines[0].ID, quantity: lines[0].quantity + 1 }] };
+  assert.equal((await call('receiver', 'postReceipt', receipt)).status, 409);
+  const rolledBack = await successful('auditor', `PurchaseOrders(${order.ID})`);
+  assert.equal(rolledBack.version, order.version);
+  assert.equal(rolledBack.status, 'OPEN');
+  assert.equal((await successful('auditor', `GoodsReceipts?$filter=purchaseOrder_ID eq ${order.ID}`)).value.length, 0);
+  await successful('receiver', 'postReceipt', {
+    ...receipt, lines: lines.map(line => ({ orderLine: line.ID, quantity: line.quantity })),
+  });
+  const received = await successful('auditor', `PurchaseOrders(${order.ID})`);
+  const invoiceLines = lines.map(line => ({ orderLine: line.ID, quantity: line.quantity, unitPrice: line.unitPrice }));
+  expectOneCommit(await Promise.all([1, 2].map(() => call('ap', 'registerInvoice', {
+    ...key(received, 'orderID'), reference: ref('QA-INV'), currency: 'INR', declaredTotal: '320.02',
+    lines: invoiceLines.map((line, index) => index === 0 ? { ...line, unitPrice: '90.00' } : line),
+  }))));
+  const invoices = (await successful('auditor', `Invoices?$filter=purchaseOrder_ID eq ${order.ID}`)).value;
+  assert.equal(invoices.length, 1);
+  assert.equal(invoices[0].status, 'EXCEPTION');
+  assert.match(invoices[0].exceptions, /billed unit price differs/);
+  const afterInvoice = await successful('auditor', `PurchaseOrders(${order.ID})`);
+  assert.equal((await call('ap', 'registerInvoice', {
+    ...key(afterInvoice, 'orderID'), reference: ref('SECOND-INV'), currency: 'INR', declaredTotal: '319.99', lines: invoiceLines,
+  })).status, 409);
+  expectOneCommit(await Promise.all([1, 2].map(() => call('ap', 'reconcileInvoice', {
+    ...key(invoices[0], 'invoiceID'), currency: 'INR', declaredTotal: '319.99', lines: invoiceLines, reason: 'Corrected fixture price',
+  }))));
+  const matched = await successful('auditor', `Invoices(${invoices[0].ID})`);
+  assert.equal(matched.status, 'MATCHED');
+  const audit = (await successful('auditor', `AuditEvents?$filter=resource eq ${matched.ID}`)).value;
+  assert.equal(audit.filter(event => event.event === 'INVOICE_RECONCILED').length, 1);
+});
+
 test('serves real CAP OData V4 and applies local identity and allowed organizations', async () => {
   assert.equal((await call(null, 'session()')).status, 401);
   assert.equal((await call('buyer', 'session()', undefined, { password: 'incorrect' })).status, 401);
@@ -176,8 +263,19 @@ test('runs requisition through partial delivery, exception and audited reconcili
   assert.equal(reconciled.status, 'MATCHED');
   assert.deepEqual(JSON.parse(reconciled.exceptions), []);
   const history = (await successful('auditor', 'AuditEvents')).value;
-  assert.ok(history.some(event => event.resource === draft.ID && event.event === 'REQUISITION_APPROVED'));
-  assert.ok(history.some(event => event.resource === invoice.ID && event.event === 'INVOICE_RECONCILED' && event.actor === 'demo.ap'));
+  const expectedHistory = [
+    [draft.ID, 'REQUISITION_CREATED', 'demo.requester'],
+    [draft.ID, 'REQUISITION_SUBMITTED', 'demo.requester'],
+    [draft.ID, 'REQUISITION_APPROVED', 'demo.approver'],
+    [order.ID, 'ORDER_ISSUED', 'demo.buyer'],
+    [receipt.ID, 'RECEIPT_POSTED', 'demo.receiver'],
+    [invoice.ID, 'INVOICE_REGISTERED', 'demo.ap'],
+    [invoice.ID, 'INVOICE_RECONCILED', 'demo.ap'],
+  ];
+  for (const [resource, event, actor] of expectedHistory) {
+    assert.ok(history.some(entry => entry.resource === resource && entry.event === event &&
+      entry.actor === actor && entry.organization === 'ASTER' && Number.isFinite(Date.parse(entry.occurredAt))), event);
+  }
   assert.ok(!(await successful('harbor', 'AuditEvents')).value.some(event => event.resource === invoice.ID));
   const outbox = await cds.db.run(cds.ql.SELECT.from('enterpriseos.Outbox').where({ resource: invoice.ID }));
   assert.deepEqual(outbox.map(row => row.event).sort(), ['INVOICE_RECONCILED', 'INVOICE_REGISTERED']);

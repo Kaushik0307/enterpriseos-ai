@@ -1,0 +1,40 @@
+✔ preserves literal input and denies direct entity changes and cross-organization navigation (552.4426ms)
+✔ rejects negative prices, invalid identifiers and resubmission of a rejected request (120.3454ms)
+✔ serializes competing approval and rejection and duplicate PO issuance (292.8041ms)
+✔ serializes invoice registration and reconciliation, with rollback of a rejected receipt (379.5619ms)
+✔ serves real CAP OData V4 and applies local identity and allowed organizations (80.5178ms)
+✔ rejects direct writes and an unauthorized role, invalid lines and cross-organization IDs (84.6756ms)
+✔ enforces separation of duties, the currency-specific limit and stale versions (180.5694ms)
+✔ runs requisition through partial delivery, exception and audited reconciliation (321.6805ms)
+✔ an order version permits only one concurrent receipt claim (129.8805ms)
+✔ policy answers cite authorized sources without a model or external account (12.7528ms)
+✔ limits repeated policy requests per authenticated account (12.9099ms)
+ℹ tests 11
+ℹ pass 11
+ℹ fail 0
+ℹ skipped 0
+PostgreSQL version:
+17.12
+Constraints (p: primary, u: unique, f: foreign):
+f=15
+p=13
+u=9
+Orphan invoice lines: 0
+Sample query plan on small test fixture:
+Seq Scan on enterpriseos_goodsreceiptlines  (cost=0.44..12.99 rows=1 width=94) (actual time=0.020..0.021 rows=1 loops=1)
+  Filter: (((organization)::text = 'ASTER'::text) AND ((purchaseorder_id)::text = ((InitPlan 1).col1)::text))
+  Rows Removed by Filter: 5
+  Buffers: shared hit=3
+  InitPlan 1
+    ->  Limit  (cost=0.14..0.44 rows=1 width=180) (actual time=0.007..0.008 rows=1 loops=1)
+          Buffers: shared hit=2
+          ->  Index Scan using enterpriseos_goodsreceiptlines_pkey on enterpriseos_goodsreceiptlines enterpriseos_goodsreceiptlines_1  (cost=0.14..50.70 rows=170 width=180) (actual time=0.006..0.007 rows=1 loops=1)
+                Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=90
+Planning Time: 0.492 ms
+Execution Time: 0.051 ms
+Invoice totals (all, matched), before/after PostgreSQL restart: 2,2 / 2,2
+QA_SAMPLE {"endpoint":"Authenticated Requisitions/$count","sampleSize":48,"warmup":8,"concurrency":4,"requisitionsInOrganization":10,"errors":0,"p50Ms":11.67,"p95Ms":21.94,"maxMs":32.34,"startupToHealthMs":420}
+PostgreSQL container snapshot (post-sample):
+0.13% CPU | 21.26MiB / 3.678GiB memory

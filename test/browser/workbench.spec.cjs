@@ -1,5 +1,6 @@
 const { expect, test } = require('@playwright/test');
 const { randomUUID } = require('node:crypto');
+const { join } = require('node:path');
 const cds = require('@sap/cds');
 const start = require('../../server');
 
@@ -41,12 +42,22 @@ async function confirm(page, name) {
   await expect(page.getByRole('dialog')).toBeHidden();
 }
 
+async function evidence(page, name) {
+  if (process.env.ENTERPRISEOS_QA_EVIDENCE === '1') {
+    await page.screenshot({ path: join('docs', 'qa', 'evidence', name + '.png') });
+  }
+}
+
 test('runs the procurement workflow through the workbench and isolates Harbor data', async ({ page }, info) => {
   const browserErrors = [];
   page.on('pageerror', error => browserErrors.push(error.message));
-  const title = 'Factory floor tooling';
+  const title = "Factory floor tooling <fixture> O'Brien";
   const suffix = randomUUID().slice(0, 8).toUpperCase();
+  await page.goto(base + '/workbench/');
+  await expect(page.getByRole('button', { name: 'Open workspace' })).toBeVisible();
+  await evidence(page, '01-landing');
   await startDemo(page);
+  await evidence(page, '02-dashboard');
   await page.getByRole('button', { name: 'New requisition' }).click();
   await page.getByLabel('Title').fill(title);
   await page.getByLabel('Supplier').selectOption({ label: 'Northline Industrial' });
@@ -55,13 +66,17 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await page.getByLabel('Unit price').fill('31.75');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Draft saved.');
+  await expect(page.locator('#content fixture')).toHaveCount(0);
+  await evidence(page, '03-requisitions');
   await page.getByRole('button', { name: title, exact: true }).click();
+  await evidence(page, '04-requisition-details');
   await confirm(page, 'Submit requisition');
   await expect(page.getByRole('status')).toHaveText('Requisition submitted.');
 
   await switchAccount(page, 'approver');
   await page.getByRole('button', { name: title, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Approve', exact: true }).click();
+  await evidence(page, '05-approval');
   await page.getByRole('button', { name: 'Approve requisition' }).click();
   await expect(page.getByRole('status')).toHaveText('Requisition approved.');
 
@@ -73,7 +88,9 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await switchAccount(page, 'receiver');
   await openSection(page, 'Purchase orders');
   await page.getByRole('button', { name: title, exact: true }).click();
+  await evidence(page, '06-purchase-order');
   await page.getByRole('button', { name: 'Record receipt' }).click();
+  await evidence(page, '07-goods-receipt');
   await page.getByLabel('Supplier receipt reference').fill(`GR-${suffix}-1`);
   await page.getByLabel('Received units').fill('2');
   await page.getByRole('button', { name: 'Post receipt' }).click();
@@ -83,17 +100,20 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await openSection(page, 'Purchase orders');
   await page.getByRole('button', { name: title, exact: true }).click();
   await page.getByRole('button', { name: 'Register invoice' }).click();
+  await evidence(page, '08-register-invoice');
   await page.getByLabel('Supplier invoice reference').fill(`INV-${suffix}`);
   await page.getByRole('button', { name: 'Register invoice' }).click();
   await expect(page.getByRole('status')).toHaveText('Invoice registered with exceptions.');
   await openSection(page, 'Invoices');
   await page.getByRole('button', { name: `INV-${suffix}` }).click();
   await expect(page.getByText('Line 1: billed units exceed received units.')).toBeVisible();
+  await evidence(page, '09-invoice-exception');
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await openSection(page, 'Policy assistant');
   await page.getByLabel('Policy question').fill('Which policy covers duplicate invoice references?');
   await page.getByRole('button', { name: 'Find policy' }).click();
   await expect(page.getByText('AP-04 · Duplicate invoice references')).toBeVisible();
+  await evidence(page, '10-policy-assistant');
 
   await switchAccount(page, 'receiver');
   await openSection(page, 'Purchase orders');
@@ -113,6 +133,12 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await expect(page.getByRole('status')).toHaveText('Invoice reconciled.');
   await expect(page.getByRole('table').getByText('Matched', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('matched-invoice.png') });
+  await evidence(page, '11-matched-invoice');
+
+  await switchAccount(page, 'auditor');
+  await openSection(page, 'Activity log');
+  await expect(page.getByText('invoice reconciled')).toBeVisible();
+  await evidence(page, '12-audit-history');
 
   await switchAccount(page, 'harbor');
   await expect(page.getByText('Harbor Supply Co.', { exact: true })).toBeVisible();
@@ -130,6 +156,10 @@ test('fits a mobile viewport and supports keyboard entry', async ({ page }, info
   await expect(page.getByRole('dialog')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: info.outputPath('mobile-workbench.png') });
+  await evidence(page, '13-mobile');
+  await page.setViewportSize({ width: 768, height: 1024 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+  await evidence(page, '14-tablet');
 });
 
 test('loads the real Fiori elements report with authenticated OData metadata', async ({ browser }) => {
@@ -155,13 +185,60 @@ test('loads the real Fiori elements report with authenticated OData metadata', a
     await metadata;
     await expect(page.getByRole('button', { name: 'Go', exact: true }).first()).toBeVisible({ timeout: 25000 });
     await expect(page.getByText(title, { exact: true })).toBeInViewport();
+    await evidence(page, '15-fiori-list');
     const requisition = page.getByRole('row').filter({ hasText: title });
     await requisition.getByRole('button', { name: /navigation/i }).click();
     await expect(page.getByText('Decision note', { exact: true })).toBeVisible();
+    await evidence(page, '16-fiori-object-page');
     assertClean(faults);
   } finally {
     await context.close();
   }
+});
+
+test('clears the previous organization records before a delayed account refresh', async ({ page }) => {
+  const title = 'Aster-only account switch fixture';
+  await startDemo(page);
+  await page.getByRole('button', { name: 'New requisition' }).click();
+  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Supplier').selectOption({ label: 'Northline Industrial' });
+  await page.getByLabel('Item', { exact: true }).fill('QA item');
+  await page.getByLabel('Unit price').fill('10.00');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('button', { name: title })).toBeVisible();
+
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route('**/procurement/Requisitions?*', async route => {
+    await waiting;
+    await route.continue();
+  });
+  try {
+    await page.getByRole('button', { name: 'Switch account' }).click();
+    await page.getByRole('dialog').getByRole('combobox', { name: 'Demo account', exact: true }).selectOption('harbor');
+    await page.getByRole('button', { name: 'Switch', exact: true }).click();
+    await expect(page.getByText('Harbor Supply Co.', { exact: true })).toBeVisible();
+    await expect(page.locator('#content')).not.toContainText(title, { timeout: 750 });
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('reads the original seeded invoice in the running demonstration without changes', async ({ page }) => {
+  test.skip(process.env.ENTERPRISEOS_QA_LIVE !== '1', 'Live demo check is explicit and read-only.');
+  const writes = [];
+  page.on('request', request => {
+    if (request.url().startsWith('http://127.0.0.1:4177/odata/') && request.method() !== 'GET') writes.push(request.method());
+  });
+  await page.goto('http://127.0.0.1:4177/workbench/');
+  await page.getByLabel('Demo account', { exact: true }).selectOption('ap');
+  await page.getByRole('button', { name: 'Open workspace' }).click();
+  await openSection(page, 'Invoices');
+  await page.getByRole('button', { name: 'INV-DEMO-01', exact: true }).click();
+  await expect(page.getByText('Line 1: billed units exceed received units.', { exact: true })).toBeVisible();
+  await evidence(page, '17-live-seeded-exception');
+  expect(writes).toEqual([]);
 });
 
 function assertClean(errors) {
