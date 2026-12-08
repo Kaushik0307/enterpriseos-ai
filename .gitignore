@@ -1,0 +1,15 @@
+node_modules/
+.npm-cache/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+.cdsrc-private.json
+default-env.json
+*.sqlite
+*.sqlite-*
+*.log
+.DS_Store

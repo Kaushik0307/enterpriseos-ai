@@ -1,0 +1,25 @@
+{
+  "xsappname": "enterpriseos-procurement",
+  "tenant-mode": "dedicated",
+  "scopes": [
+    { "name": "$XSAPPNAME.Requester", "description": "Create and submit requisitions" },
+    { "name": "$XSAPPNAME.Approver", "description": "Decide requisitions within the assigned limit" },
+    { "name": "$XSAPPNAME.Buyer", "description": "Issue purchase orders" },
+    { "name": "$XSAPPNAME.Receiver", "description": "Record goods receipts" },
+    { "name": "$XSAPPNAME.AccountsPayable", "description": "Reconcile invoices" },
+    { "name": "$XSAPPNAME.Auditor", "description": "Read organizational procurement evidence" }
+  ],
+  "attributes": [
+    { "name": "organization", "description": "Single purchasing organization code", "valueType": "string" },
+    { "name": "approvalLimit", "description": "Approval limit in decimal units", "valueType": "string" },
+    { "name": "approvalCurrency", "description": "Approval currency ISO code", "valueType": "string" }
+  ],
+  "role-templates": [
+    { "name": "Requester", "scope-references": ["$XSAPPNAME.Requester"], "attribute-references": ["organization"] },
+    { "name": "Approver", "scope-references": ["$XSAPPNAME.Approver"], "attribute-references": ["organization", "approvalLimit", "approvalCurrency"] },
+    { "name": "Buyer", "scope-references": ["$XSAPPNAME.Buyer"], "attribute-references": ["organization"] },
+    { "name": "Receiver", "scope-references": ["$XSAPPNAME.Receiver"], "attribute-references": ["organization"] },
+    { "name": "AccountsPayable", "scope-references": ["$XSAPPNAME.AccountsPayable"], "attribute-references": ["organization"] },
+    { "name": "Auditor", "scope-references": ["$XSAPPNAME.Auditor"], "attribute-references": ["organization"] }
+  ]
+}

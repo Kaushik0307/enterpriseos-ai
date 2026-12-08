@@ -1,0 +1,43 @@
+const path = require('node:path');
+const cds = require('@sap/cds');
+const express = require('express');
+
+cds.on('bootstrap', app => {
+  app.disable('x-powered-by');
+  const localIdentity = cds.env.requires.auth.kind === 'mocked';
+  const loopbacks = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+  const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
+
+  app.use((request, response, next) => {
+    response.set('X-Content-Type-Options', 'nosniff');
+    response.set('X-Frame-Options', 'DENY');
+    response.set('Referrer-Policy', 'no-referrer');
+    if (localIdentity && (!loopbacks.has(request.socket.remoteAddress) || !localHost.test(request.headers.host ?? ''))) {
+      return response.status(403).json({ error: { message: 'The demo is available only on this computer.' } });
+    }
+    if (request.path.startsWith('/odata/')) {
+      response.set('Cache-Control', 'no-store');
+      const origin = request.get('Origin');
+      const allowedOrigin = process.env.ENTERPRISEOS_PUBLIC_ORIGIN;
+      const sameOrigin = allowedOrigin
+        ? origin === allowedOrigin
+        : origin === `http://${request.headers.host}` || origin === `https://${request.headers.host}`;
+      if (origin && !['GET', 'HEAD', 'OPTIONS'].includes(request.method) && !sameOrigin) {
+        return response.status(403).json({ error: { message: 'Cross-origin actions are not permitted.' } });
+      }
+    }
+    next();
+  });
+
+  app.get('/workbench/config', (_request, response) => {
+    response.set('Cache-Control', 'no-store').json({ localDemo: localIdentity });
+  });
+  app.use('/workbench', (_request, response, next) => {
+    response.set('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    next();
+  }, express.static(path.join(__dirname, 'app', 'workbench')));
+  app.use('/fiori', express.static(path.join(__dirname, 'app', 'fiori')));
+  app.get('/', (_request, response) => response.redirect('/workbench/'));
+});
+
+module.exports = options => cds.server({ ...options, cors: false });

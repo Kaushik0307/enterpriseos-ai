@@ -1,0 +1,30 @@
+{
+  "requires": {
+    "[development]": {
+      "db": { "kind": "sqlite", "credentials": { "url": ":memory:" } },
+      "auth": {
+        "kind": "mocked",
+        "users": {
+          "*": false,
+          "demo.requester": { "password": "workbench-demo", "roles": ["Requester"], "attr": { "organization": "ASTER" } },
+          "demo.approver": { "password": "workbench-demo", "roles": ["Approver", "Requester"], "attr": { "organization": "ASTER", "approvalCurrency": "INR", "approvalLimit": "250000.00" } },
+          "demo.buyer": { "password": "workbench-demo", "roles": ["Buyer"], "attr": { "organization": "ASTER" } },
+          "demo.receiver": { "password": "workbench-demo", "roles": ["Receiver"], "attr": { "organization": "ASTER" } },
+          "demo.ap": { "password": "workbench-demo", "roles": ["AccountsPayable"], "attr": { "organization": "ASTER" } },
+          "demo.auditor": { "password": "workbench-demo", "roles": ["Auditor"], "attr": { "organization": "ASTER" } },
+          "demo.harbor": { "password": "workbench-demo", "roles": ["Requester", "Auditor"], "attr": { "organization": "HARBOR" } }
+        }
+      }
+    },
+    "[localfile]": {
+      "db": { "kind": "sqlite", "credentials": { "url": "enterpriseos.sqlite" } }
+    },
+    "[postgres]": {
+      "db": { "kind": "postgres" }
+    },
+    "[production]": {
+      "db": { "kind": "postgres" },
+      "auth": { "kind": "xsuaa" }
+    }
+  }
+}

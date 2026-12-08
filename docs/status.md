@@ -1,0 +1,23 @@
+# EnterpriseOS AI status
+
+8 December 2026 | Local release milestone M0–M4 | Provider spend ₹0
+
+| Milestone | Result |
+| --- | --- |
+| M0 — Managed environment | fnm selected Node 24.23.0/npm 11.21.3 in the approved managed shell. npm connectivity, Docker Linux engine/Compose, Docker image pull/run and GitHub terminal identity `Kaushik0307` were verified. Default sandbox DNS, Docker and loopback restrictions require the approved execution path. |
+| M1 — Product and architecture | Defined the synthetic procure-to-pay workflow, roles, scope boundaries and target deployment. See [requirements](requirements.md) and [architecture](architecture.md). |
+| M2 — Genuine CAP foundation | New local Git repo with CAP 10.2.2, CDS models, TypeScript, OData V4, schema deployment scripts, SAPUI5 Fiori List Report and Object Page. |
+| M3 — Authenticating and authorizing | Loopback demo roles for two organizations, authorization at service and record boundaries, separation of duties, currency-specific approval limit, cross-origin write protection, policy rate limit, and XSUAA configuration for future hosted verification. |
+| M4 — Procurement flow | Workbench and API run draft → submit → approval → order → receipt → exception → reconciliation, with transactional audit and outbox records. Optional local model ranking is guarded and deterministic policy retrieval works without a model. |
+
+## Observed verification
+
+- SQLite and local model-adapter tests passed (8). The tests exercised metadata, role and organization boundaries, stale and concurrent actions, invoice reconciliation, reference deduplication and grounded policy retrieval. They included a mocked model response for ID allowlisting and fallback.
+- Edge browser tests passed (3). They covered the complete workbench flow, mobile keyboard behavior, and the authenticated SAPUI5 Fiori List Report and Object Page.
+- PostgreSQL 17 schema deployment and all seven procurement integration tests passed against a disposable Docker database. A matched invoice was still present when a new CAP server connected to that database. The adapter emitted an upstream pg deprecation warning during deployment. The local application container build and Linux health smoke passed.
+- A clean npm install and npm audit passed with zero reported vulnerabilities after removing unused CAP Dev Kit dependencies that bundled flagged versions of tar and ws. Build and migration use the SAP CAP SDK.
+- The [local workbench on port 4177](http://127.0.0.1:4177/workbench/) was launched using file-backed SQLite. Edge verified the real seeded invoice exception `INV-DEMO-01` in this instance.
+
+## Pending for hosted and advanced milestones
+
+SAP BTP trial is temporarily unavailable. S/4 sandbox access, real XSUAA token mapping, externally deployed services and hosted CI remain unverified. No remote repository or public deployment was created. A live Ollama model was not run. The local policy path works independently. Real OCR, private document storage, configurable workflows, outbox delivery and SLA worker processing are subsequent implementation work. The current ledger models one full invoice per order and whole-unit quantities.

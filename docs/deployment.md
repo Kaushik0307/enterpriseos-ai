@@ -1,0 +1,34 @@
+# Deployment and persistence
+
+## PostgreSQL development
+
+This starts only the local project's PostgreSQL service. Use ordinary PowerShell and Docker Desktop. The sample below creates an in-process local password, so if you initialize a persistent development volume, save that value in your approved local secret store for later use. Do not reset a volume just to change its password.
+
+```powershell
+$env:ENTERPRISEOS_LOCAL_DB_PASSWORD = [guid]::NewGuid().ToString('N')
+docker compose up -d --wait postgres
+$env:cds_requires_db_credentials_host = '127.0.0.1'
+$env:cds_requires_db_credentials_port = '55432'
+$env:cds_requires_db_credentials_user = 'enterpriseos'
+$env:cds_requires_db_credentials_database = 'enterpriseos'
+$env:cds_requires_db_credentials_password = $env:ENTERPRISEOS_LOCAL_DB_PASSWORD
+$env:CDS_ENV = 'postgres'
+npm.cmd run db:postgres
+npm.cmd run dev
+```
+
+Run `docker compose stop postgres` when finished. Use a separate disposable PostgreSQL database for automated testing. After applying the CDS schema there, set `ENTERPRISEOS_TEST_POSTGRES=1` and use `node --test test/procurement.test.cjs` following a build. The tests create transaction records.
+
+CDS schema deployment is the initial migration path. Freeze a migration artifact and exercise backup/restore before modifying a hosted database. Demo data in `db/data` is synthetic. Review seed policy separately for a hosted environment.
+
+## Hosted configuration
+
+The repository includes a production-profile container build and an XSUAA roles/attributes descriptor. Hosted deployment requires a bound PostgreSQL instance, an entitled SAP identity arrangement and a trusted same-origin application gateway that forwards the validated user token. Use a dedicated operator for schema changes, runtime access limited to the app database, HTTPS, gateway rate limits and the exact `ENTERPRISEOS_PUBLIC_ORIGIN`. A bearer token must map to one organization and an authorized scope. For approvers, provision the appropriate currency and limit attribute pair.
+
+1. Build the container or CAP deployment package from the approved commit. Keep the runtime independently reproducible.
+2. In an approved BTP space, verify entitlement and identity configuration before binding anything. Define the role collections and grant only the role scopes/attributes needed for each named test identity. SAP BTP is currently unavailable.
+3. Configure PostgreSQL, migrations, secret bindings and gateway settings in the target environment. Mock sign-in is used by local profiles only.
+4. Verify an unauthenticated request fails, test each organization's access with real tokens, and run HTTPS smoke tests for OData, Fiori, the workbench and a restart/persistence check.
+5. Publish links and usage instructions only after the approved hosted verification. Keep a recording or static walkthrough as the ₹0 fallback.
+
+Local model reranking is optional. Select an approved Ollama model by setting `ENTERPRISEOS_OLLAMA_MODEL` with Ollama running on loopback. Keep the default deterministic retrieval for low-resource demos. The model has no tools and changes no records.

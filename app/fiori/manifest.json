@@ -1,0 +1,67 @@
+{
+  "_version": "1.65.0",
+  "sap.app": {
+    "id": "enterpriseos.fiori",
+    "type": "application",
+    "title": "Requisitions",
+    "description": "Purchasing requisitions and approval status",
+    "applicationVersion": { "version": "0.1.0" },
+    "dataSources": {
+      "procurement": {
+        "uri": "/odata/v4/procurement/",
+        "type": "OData",
+        "settings": { "odataVersion": "4.0" }
+      }
+    }
+  },
+  "sap.ui": {
+    "technology": "UI5",
+    "deviceTypes": { "desktop": true, "tablet": true, "phone": true }
+  },
+  "sap.ui5": {
+    "dependencies": {
+      "minUI5Version": "1.148.13",
+      "libs": { "sap.m": {}, "sap.ui.core": {}, "sap.fe.templates": {} }
+    },
+    "models": {
+      "": {
+        "dataSource": "procurement",
+        "preload": true,
+        "settings": {
+          "operationMode": "Server",
+          "autoExpandSelect": true,
+          "groupId": "$direct",
+          "earlyRequests": true
+        }
+      }
+    },
+    "routing": {
+      "config": {},
+      "routes": [
+        { "pattern": ":?query:", "name": "Requisitions", "target": "Requisitions" },
+        { "pattern": "Requisitions({key}):?query:", "name": "Requisition", "target": "Requisition" }
+      ],
+      "targets": {
+        "Requisitions": {
+          "type": "Component",
+          "id": "Requisitions",
+          "name": "sap.fe.templates.ListReport",
+          "options": {
+            "settings": {
+              "contextPath": "/Requisitions",
+              "initialLoad": "Enabled",
+              "variantManagement": "None",
+              "navigation": { "Requisitions": { "detail": { "route": "Requisition" } } }
+            }
+          }
+        },
+        "Requisition": {
+          "type": "Component",
+          "id": "Requisition",
+          "name": "sap.fe.templates.ObjectPage",
+          "options": { "settings": { "contextPath": "/Requisitions" } }
+        }
+      }
+    }
+  }
+}

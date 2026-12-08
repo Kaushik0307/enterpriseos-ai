@@ -1,0 +1,9 @@
+html, body, #fiori-shell {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+#fiori-shell > .sapUiComponentContainer {
+  height: 100%;
+}
