@@ -344,6 +344,33 @@ test('registers two invoices against one order in the workbench and closes it', 
   if (process.env.ENTERPRISEOS_M5_EVIDENCE === '1') await page.screenshot({ path: 'docs/m5/partial-billing.png' });
 });
 
+test('displays persisted analytics, exports supplier commitments and drills into orders', async ({ page }) => {
+  const draft = await fixtureAction(page, 'requester', 'createRequisition', supplierFixture('Analytics browser fixture'));
+  const submitted = await fixtureAction(page, 'requester', 'submitRequisition', {
+    requisitionID: draft.ID, expectedVersion: draft.version,
+  });
+  const approved = await fixtureAction(page, 'approver', 'decideRequisition', {
+    requisitionID: draft.ID, expectedVersion: submitted.version, approve: true,
+  });
+  await fixtureAction(page, 'buyer', 'issueOrder', { requisitionID: draft.ID, expectedVersion: approved.version });
+  await startDemo(page);
+  await expect(page.getByRole('button', { name: 'Analytics', exact: true })).toBeHidden();
+  await switchAccount(page, 'auditor');
+  await page.getByRole('button', { name: 'Analytics', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Procurement analytics' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Monthly commitments' })).toBeVisible();
+  await expect(page.getByRole('meter').first()).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('supplier-commitments.csv');
+  if (process.env.ENTERPRISEOS_M6_EVIDENCE === '1') await page.screenshot({ path: 'docs/m6/procurement-analytics.png' });
+  await page.getByRole('button', { name: 'Northline Industrial', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Purchase orders', exact: true })).toBeVisible();
+  await expect(page.getByText(/^Report period/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Analytics browser fixture', exact: true })).toBeVisible();
+});
+
 function assertClean(errors) {
   expect(errors).toEqual([]);
 }

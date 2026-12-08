@@ -18,6 +18,10 @@ export function listQuery(view, criteria) {
   if (search) filters.push(`contains(tolower(${spec.search}),'${search.replaceAll("'", "''")}')`);
   if (spec.statuses?.includes(criteria.status)) filters.push(`status eq '${criteria.status}'`);
   if (spec.statuses && /^[a-f\d-]{36}$/i.test(criteria.supplier)) filters.push(`supplier_ID eq ${criteria.supplier}`);
+  if (view === 'orders' && /^\d{4}-\d{2}-\d{2}$/.test(criteria.from) && /^\d{4}-\d{2}-\d{2}$/.test(criteria.through)) {
+    const end = new Date(Date.parse(criteria.through + 'T00:00:00.000Z') + 86400000).toISOString();
+    filters.push(`createdAt ge ${criteria.from}T00:00:00.000Z and createdAt lt ${end}`);
+  }
   const order = criteria.sort === 'name' ? `${spec.search} asc` :
     `${spec.date} ${criteria.sort === 'oldest' ? 'asc' : 'desc'}`;
   return { $orderby: `${order},ID asc`, $top: criteria.size, $skip: criteria.skip, $count: 'true',
@@ -43,6 +47,7 @@ export function listControls(view, criteria, suppliers, statusNames) {
     <label>Page size<select name="size">${sizes.map(size => option(size, size, criteria.size)).join('')}</select></label>
     <div class="record-actions"><button class="secondary" type="submit">Apply filters</button>
       <button class="text-button" id="reset-records" type="button">Reset</button></div>
+    ${criteria.from && criteria.through ? `<p class="quiet">Report period ${escape(criteria.from)} to ${escape(criteria.through)}</p>` : ''}
   </form>`;
 }
 

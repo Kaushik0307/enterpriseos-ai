@@ -62,10 +62,43 @@ service ProcurementService {
     orderLine : UUID;
     matched  : Integer;
   }
+  type CurrencyAnalytics {
+    currency       : db.Currency;
+    committedValue : String;
+    matchedValue   : String;
+    exceptionValue : String;
+  }
+  type MonthlyCommitment {
+    month    : String(7);
+    currency : db.Currency;
+    amount   : String;
+  }
+  type SupplierCommitment {
+    supplier : UUID;
+    name     : String;
+    currency : db.Currency;
+    amount   : String;
+  }
+  type Analytics {
+    requisitions         : Integer;
+    pendingApprovals     : Integer;
+    approvedRequisitions : Integer;
+    rejectedRequisitions : Integer;
+    purchaseOrders       : Integer;
+    receivedOrders       : Integer;
+    invoiceCount         : Integer;
+    matchedInvoices      : Integer;
+    invoiceExceptions    : Integer;
+    currencies           : many CurrencyAnalytics;
+    monthly              : many MonthlyCommitment;
+    suppliers            : many SupplierCommitment;
+  }
 
   function session() returns Session;
   function receiptProgress(orderID: UUID not null) returns many ReceiptProgress;
   function invoiceProgress(orderID: UUID not null) returns many InvoiceProgress;
+  @requires: ['Approver', 'Buyer', 'AccountsPayable', 'Auditor']
+  function analytics(from: Date not null, through: Date not null, supplierID: UUID) returns Analytics;
   action askPolicy(question: String(500) not null) returns PolicyAnswer;
 
   @requires: 'Requester'

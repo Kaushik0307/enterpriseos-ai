@@ -400,3 +400,23 @@ test('limits repeated policy requests per authenticated account', async () => {
   assert.equal((await call('auditor', 'askPolicy', input)).status, 429);
   assert.equal((await call('buyer', 'askPolicy', input)).status, 200);
 });
+
+test('reports persisted supplier commitments, exact amounts, and tenant-scoped analytics', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const path = `analytics(from=${today},through=${today},supplierID=${supplier})`;
+  const before = await successful('auditor', path);
+  const { order } = await orderFixture();
+  const after = await successful('auditor', path);
+  assert.equal(after.purchaseOrders - before.purchaseOrders, 1);
+  const committed = report => report.currencies.find(row => row.currency === 'INR')?.committedValue ?? '0.00';
+  const minor = decimal => BigInt(String(decimal).replace('.', ''));
+  assert.equal(minor(committed(after)) - minor(committed(before)), 31999n);
+  assert.ok(after.monthly.some(line => line.month === today.slice(0, 7) && line.currency === 'INR'));
+  assert.ok(after.suppliers.every(row => row.supplier === order.supplier_ID));
+  assert.equal((await call('requester', path)).status, 403);
+  assert.equal((await call('harbor', path)).status, 404);
+  const harbor = await successful('harbor', `analytics(from=${today},through=${today},supplierID=null)`);
+  assert.equal(harbor.purchaseOrders, 0);
+  assert.equal(harbor.currencies.length, 0);
+  assert.equal((await call('auditor', `analytics(from=2020-01-01,through=${today},supplierID=null)`)).status, 400);
+});

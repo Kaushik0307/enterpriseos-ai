@@ -1,0 +1,26 @@
+✔ rejects demo identity in the Node and CAP production profiles (2.5231ms)
+✔ fails closed without an XSUAA binding and exact HTTPS browser origin (0.4118ms)
+✔ allowlists authorized source IDs and falls back on untrusted model output (87.8375ms)
+✔ evaluates deterministic answers, citations and unsupported requests (0.381ms)
+✔ keeps the same answer when the optional model times out or returns an invalid response (3.3268ms)
+✔ preserves literal input and denies direct entity changes and cross-organization navigation (492.115ms)
+✔ rejects negative prices, invalid identifiers and resubmission of a rejected request (37.316ms)
+✔ commits only one audited requisition for a reused command key and rejects mismatched input (22.6876ms)
+✔ rolls a failed command claim back and accepts a corrected retry (11.1705ms)
+✔ serializes competing approval and rejection and duplicate PO issuance (31.0686ms)
+✔ serializes invoice registration and reconciliation, with rollback of a rejected receipt (62.3626ms)
+✔ allocates multiple invoices to received units and only closes a fully matched order (83.6624ms)
+✔ serves real CAP OData V4 and applies local identity and allowed organizations (57.7632ms)
+✔ rejects direct writes and an unauthorized role, invalid lines and cross-organization IDs (16.2064ms)
+✔ enforces separation of duties, the currency-specific limit and stale versions (20.7875ms)
+✔ runs requisition through partial delivery, exception and audited reconciliation (57.9266ms)
+✔ an order version permits only one concurrent receipt claim (21.6906ms)
+✔ policy answers cite authorized sources without a model or external account (7.3754ms)
+✔ limits repeated policy requests per authenticated account (11.579ms)
+✔ reports persisted supplier commitments, exact amounts, and tenant-scoped analytics (25.742ms)
+✔ migrates a legacy SQLite copy and keeps an independent rollback snapshot (231.1235ms)
+✔ does not publish a candidate when a legacy foreign-key violation blocks migration (201.7116ms)
+ℹ tests 22
+ℹ pass 22
+ℹ fail 0
+ℹ skipped 0

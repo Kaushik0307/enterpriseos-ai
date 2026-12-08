@@ -31,7 +31,9 @@ cds.on('bootstrap', app => {
   });
 
   app.get('/workbench/config', (_request, response) => {
-    response.set('Cache-Control', 'no-store').json({ localDemo: localIdentity, revisionWorkflow: true, partialInvoicing: true });
+    response.set('Cache-Control', 'no-store').json({
+      localDemo: localIdentity, revisionWorkflow: true, partialInvoicing: true, procurementAnalytics: true,
+    });
   });
   app.use('/workbench', (_request, response, next) => {
     response.set('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");

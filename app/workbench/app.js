@@ -1,5 +1,6 @@
 import { bindDraftLines, displayMoney, draftForm, draftValues, escape, invoiceForm, lineValues, receiptForm, submit } from './forms.js';
 import { defaultList, listControls, listCriteria, listQuery } from './record-list.js';
+import { mountAnalytics } from './analytics.js';
 
 const apiRoot = '/odata/v4/procurement/';
 const sections = {
@@ -7,6 +8,7 @@ const sections = {
   orders: ['Purchase orders', 'Track issued orders and deliveries.', 'PurchaseOrders'],
   invoices: ['Invoices', 'Review three-way matches and resolve exceptions.', 'Invoices'],
   activity: ['Activity log', 'Review actions recorded for your organization.', 'AuditEvents'],
+  analytics: ['Procurement analytics', 'Review current commitments and matching performance.'],
   policy: ['Policy assistant', 'Search procurement policies for your organization.'],
 };
 const profiles = {
@@ -144,6 +146,9 @@ function renderShell() {
   document.querySelector('#sidebar-footer').hidden = false;
   workspace.textContent = organizations[state.user.organization] ?? state.user.organization;
   for (const button of nav.querySelectorAll('button')) {
+    if (button.dataset.view === 'analytics') {
+      button.hidden = !state.procurementAnalytics || !['Approver', 'Buyer', 'AccountsPayable', 'Auditor'].some(role);
+    }
     if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
@@ -166,6 +171,24 @@ async function refresh() {
   const view = state.view;
   const definition = sections[view];
   content.setAttribute('aria-busy', 'true');
+  if (view === 'analytics') {
+    content.innerHTML = heading(definition) + '<p>Loading report filters…</p>';
+    try {
+      const directory = await api(query('Suppliers', { $orderby: 'name', $top: 100 }));
+      if (current !== state.revision) return;
+      mountAnalytics(content, directory.value, ({ from, through, supplier }) =>
+        api(`analytics(from=${from},through=${through},supplierID=${supplier || 'null'})`), filters => {
+        state.lists.set('orders', { ...defaultList(), ...filters });
+        state.view = 'orders';
+        void refresh();
+      });
+    } catch (error) {
+      if (current === state.revision) message(error.message, true);
+    } finally {
+      if (current === state.revision) content.setAttribute('aria-busy', 'false');
+    }
+    return;
+  }
   if (view === 'policy') {
     content.innerHTML = heading(definition) + `<section class="panel policy-panel"><form id="policy-form">
       <label>Policy question<textarea name="question" placeholder="How do we handle a duplicate invoice reference?" maxlength="500" required></textarea></label>
@@ -240,7 +263,7 @@ function renderList(definition, view, total, metrics, criteria) {
   }
   content.querySelector('#record-controls').addEventListener('submit', event => {
     event.preventDefault();
-    show(listCriteria(event.currentTarget));
+    show({ ...listCriteria(event.currentTarget), from: criteria.from, through: criteria.through });
   });
   content.querySelector('#reset-records').addEventListener('click', () => show(defaultList()));
   content.querySelector('#previous-records').addEventListener('click', () =>
@@ -465,6 +488,7 @@ async function initialize() {
     state.localDemo = configuration.localDemo;
     state.revisionWorkflow = configuration.revisionWorkflow === true;
     state.partialInvoicing = configuration.partialInvoicing === true;
+    state.procurementAnalytics = configuration.procurementAnalytics === true;
     if (state.localDemo) login();
     else {
       state.user = await api('session()');

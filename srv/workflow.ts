@@ -1,6 +1,7 @@
 import cds, { type Request, type Service, type Transaction } from '@sap/cds';
 import { allowPolicyRequest, askPolicy } from './policy';
 import { idempotent } from './idempotency';
+import { procurementAnalytics } from './analytics';
 import {
   claim, currency, distinct, fail, lines, matchInvoice, money, quantity, reference, text, toMinor,
   type Currency, type InvoiceLine, type OrderLine,
@@ -179,6 +180,13 @@ module.exports = cds.service.impl(function (this: Service) {
     const order = await read<Order>(ctx, db.orders, request.data.orderID);
     const matched = await matchedQuantities(ctx, order.ID);
     return [...matched].map(([orderLine, matched]) => ({ orderLine, matched }));
+  });
+
+  this.on('analytics', async request => {
+    const ctx = context(request);
+    const { from, through, supplierID } = request.data;
+    if (supplierID) await read(ctx, db.suppliers, supplierID);
+    return procurementAnalytics(ctx.tx, ctx.organization, from, through, supplierID);
   });
 
   this.on('askPolicy', request => {

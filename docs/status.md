@@ -10,6 +10,8 @@ The [versioned database rollout](m5/DATABASE_ROLLOUT.md) adds legacy migration, 
 
 The production profile now fails closed without XSUAA and a configured HTTPS origin. [Hosted verification requirements](m5/IDENTITY_BOUNDARY.md) remain separate from the local development flow.
 
+The first [M6 analytics slice](m6/ANALYTICS.md) adds a role-gated dashboard, date and supplier filters, currency-separated commitments, monthly trends, drill-down and CSV export from persisted transactions. The [advanced demo](http://127.0.0.1:4178/workbench/) uses the migrated SQLite copy and preserves `INV-DEMO-01`. The original accepted demo remains on port 4177.
+
 | Milestone | Result |
 | --- | --- |
 | M0 — Managed environment | fnm selected Node 24.23.0/npm 11.21.3 in the approved managed shell. npm connectivity, Docker Linux engine/Compose, Docker image pull/run and GitHub terminal identity `Kaushik0307` were verified. Default sandbox DNS, Docker and loopback restrictions require the approved execution path. |

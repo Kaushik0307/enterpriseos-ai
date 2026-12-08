@@ -1,0 +1,45 @@
+✔ preserves literal input and denies direct entity changes and cross-organization navigation (847.2391ms)
+✔ rejects negative prices, invalid identifiers and resubmission of a rejected request (409.4242ms)
+✔ commits only one audited requisition for a reused command key and rejects mismatched input (122.1746ms)
+✔ rolls a failed command claim back and accepts a corrected retry (80.0195ms)
+✔ serializes competing approval and rejection and duplicate PO issuance (314.3263ms)
+✔ serializes invoice registration and reconciliation, with rollback of a rejected receipt (535.7859ms)
+✔ allocates multiple invoices to received units and only closes a fully matched order (875.8123ms)
+✔ serves real CAP OData V4 and applies local identity and allowed organizations (103.3504ms)
+✔ rejects direct writes and an unauthorized role, invalid lines and cross-organization IDs (111.5955ms)
+✔ enforces separation of duties, the currency-specific limit and stale versions (216.3993ms)
+✔ runs requisition through partial delivery, exception and audited reconciliation (491.3197ms)
+✔ an order version permits only one concurrent receipt claim (271.4784ms)
+✔ policy answers cite authorized sources without a model or external account (10.5322ms)
+✔ limits repeated policy requests per authenticated account (20.5328ms)
+✔ reports persisted supplier commitments, exact amounts, and tenant-scoped analytics (238.749ms)
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+ℹ skipped 0
+PostgreSQL version:
+17.12
+Constraints (p: primary, u: unique, f: foreign):
+f=15
+p=15
+u=8
+Orphan invoice lines: 0
+Sample query plan on small test fixture:
+Index Scan using enterpriseos_receipts_org_order on enterpriseos_goodsreceiptlines  (cost=0.59..8.61 rows=1 width=94) (actual time=0.023..0.024 rows=2 loops=1)
+  Index Cond: (((organization)::text = 'ASTER'::text) AND ((purchaseorder_id)::text = ((InitPlan 1).col1)::text))
+  Buffers: shared hit=4
+  InitPlan 1
+    ->  Limit  (cost=0.14..0.44 rows=1 width=180) (actual time=0.010..0.010 rows=1 loops=1)
+          Buffers: shared hit=2
+          ->  Index Scan using enterpriseos_goodsreceiptlines_pkey on enterpriseos_goodsreceiptlines enterpriseos_goodsreceiptlines_1  (cost=0.14..50.70 rows=170 width=180) (actual time=0.009..0.009 rows=1 loops=1)
+                Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=104
+Planning Time: 0.572 ms
+Execution Time: 0.054 ms
+Invoice totals (all, matched), before/after PostgreSQL restart: 6,5 / 6,5
+QA_SAMPLE {"endpoint":"Authenticated Requisitions/$count","sampleSize":48,"warmup":8,"concurrency":4,"requisitionsInOrganization":15,"errors":0,"p50Ms":13.43,"p95Ms":25.27,"maxMs":32.91,"startupToHealthMs":659}
+Legacy PostgreSQL adoption, blocked orphan migration, rollback and replay passed.
+Logical backup restored into a separate database; invoice totals (all, matched): 6,5
+PostgreSQL container snapshot (post-sample):
+0.06% CPU | 50.06MiB / 3.678GiB memory
