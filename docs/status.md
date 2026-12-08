@@ -10,7 +10,11 @@ The [versioned database rollout](m5/DATABASE_ROLLOUT.md) adds legacy migration, 
 
 The production profile now fails closed without XSUAA and a configured HTTPS origin. [Hosted verification requirements](m5/IDENTITY_BOUNDARY.md) remain separate from the local development flow.
 
-The first [M6 analytics slice](m6/ANALYTICS.md) adds a role-gated dashboard, date and supplier filters, currency-separated commitments, monthly trends, drill-down and CSV export from persisted transactions. The [advanced demo](http://127.0.0.1:4178/workbench/) uses the migrated SQLite copy and preserves `INV-DEMO-01`. The original accepted demo remains on port 4177.
+The first [M6 analytics slice](m6/ANALYTICS.md) adds a role-gated dashboard, date and supplier filters, currency-separated commitments, monthly trends, drill-down and CSV export from persisted transactions.
+
+The [approval notification center](workflow/NOTIFICATIONS.md) delivers decisions through the database outbox and scopes access to the requester's organization and account. The workbench uses serif headings, sans-serif controls, monospaced amounts and a continuous summary strip. The [current advanced demo](http://127.0.0.1:4179/workbench/) runs on a migrated SQLite copy containing `INV-DEMO-01`. The original demo remains available on port 4177.
+
+Anime.js 4.5.0 is served from the locked local dependency. Motion respects the browser's reduced-motion preference. Advanced table filters appear when expanded, and the primary search stays visible. The current advanced regression passed 24 Node/SQLite, 17 PostgreSQL and 10 Edge tests. The PostgreSQL queue retained its state after restart and backup restore. The [project guide](PROJECT_GUIDE.md) gives a role-by-role demo and test commands.
 
 | Milestone | Result |
 | --- | --- |
@@ -30,4 +34,4 @@ The first [M6 analytics slice](m6/ANALYTICS.md) adds a role-gated dashboard, dat
 
 ## Pending for hosted and advanced milestones
 
-SAP BTP trial is temporarily unavailable. S/4 sandbox access, real XSUAA token mapping, externally deployed services and hosted CI remain unverified. No remote repository or public deployment was created. A live Ollama model was not run. The local policy path works independently. Real OCR, private document storage, configurable workflows, outbox delivery and SLA worker processing are subsequent implementation work. The current ledger models one full invoice per order and whole-unit quantities.
+SAP BTP trial is temporarily unavailable. S/4 sandbox access, real XSUAA token mapping, externally deployed services and hosted CI remain unverified. A live Ollama model was not run. RAG, OCR, private document storage, configurable and multi-level approvals, SLA processing and optional external notification channels remain open. Procurement quantities are whole units.

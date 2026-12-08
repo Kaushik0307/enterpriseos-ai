@@ -1,0 +1,12 @@
+  ok  1 test\browser\workbench.spec.cjs:52:1 › runs the procurement workflow through the workbench and isolates Harbor data (14.8s)
+  ok  2 test\browser\workbench.spec.cjs:167:1 › fits a mobile viewport and supports keyboard entry (1.8s)
+  ok  3 test\browser\workbench.spec.cjs:184:1 › loads local Anime.js motion, honors reduced motion and keeps dialog focus (1.0s)
+  ok  4 test\browser\workbench.spec.cjs:208:1 › loads the real Fiori elements report with authenticated OData metadata (16.4s)
+  ok  5 test\browser\workbench.spec.cjs:242:1 › clears the previous organization records before a delayed account refresh (37.4s)
+  ok  6 test\browser\workbench.spec.cjs:271:1 › reads the original seeded invoice in the running demonstration without changes (3.9s)
+  ok  7 test\browser\workbench.spec.cjs:301:1 › revises a rejected requisition in the browser and submits the edited draft (4.1s)
+  ok  8 test\browser\workbench.spec.cjs:323:1 › filters and sorts at the server and moves past the first page (4.9s)
+  ok  9 test\browser\workbench.spec.cjs:353:1 › registers two invoices against one order in the workbench and closes it (4.9s)
+  ok 10 test\browser\workbench.spec.cjs:392:1 › displays persisted analytics, exports supplier commitments and drills into orders (3.4s)
+  10 passed (1.8m)
+Final targeted rerun after preserving notification focus by ID: 1 passed (24.9s).

@@ -2,6 +2,7 @@ import cds, { type Request, type Service, type Transaction } from '@sap/cds';
 import { allowPolicyRequest, askPolicy } from './policy';
 import { idempotent } from './idempotency';
 import { procurementAnalytics } from './analytics';
+import { notificationJobs, notifications } from './notifications';
 import {
   claim, currency, distinct, fail, lines, matchInvoice, money, quantity, reference, text, toMinor,
   type Currency, type InvoiceLine, type OrderLine,
@@ -73,9 +74,11 @@ async function audit(ctx: Context, event: string, resource: string, detail?: str
   await ctx.tx.run(INSERT.into(db.audit).entries({
     ID, occurredAt, organization: ctx.organization, actor: ctx.actor, event, resource, detail,
   }));
+  const outboxID = cds.utils.uuid();
   await ctx.tx.run(INSERT.into(db.outbox).entries({
-    ID: cds.utils.uuid(), organization: ctx.organization, auditEvent_ID: ID, event, resource, createdAt: occurredAt,
+    ID: outboxID, organization: ctx.organization, auditEvent_ID: ID, event, resource, createdAt: occurredAt,
   }));
+  return { outboxID, occurredAt };
 }
 
 async function orderedLines(ctx: Context, orderID: string): Promise<OrderLine[]> {
@@ -189,6 +192,15 @@ module.exports = cds.service.impl(function (this: Service) {
     return procurementAnalytics(ctx.tx, ctx.organization, from, through, supplierID);
   });
 
+  this.on('markNotificationRead', async request => {
+    const ctx = context(request);
+    const scope = { ID: request.data.notificationID, organization: ctx.organization, recipient: ctx.actor };
+    await ctx.tx.run(UPDATE.entity(notifications).set({ readAt: new Date().toISOString() })
+      .where({ ...scope, readAt: null }));
+    const row = await ctx.tx.run(SELECT.one.from(notifications).where(scope));
+    return row ?? fail(404, 'Notification was not found.');
+  });
+
   this.on('askPolicy', request => {
     const organization = organizationOf(request);
     allowPolicyRequest(organization, request.user.id);
@@ -248,7 +260,12 @@ module.exports = cds.service.impl(function (this: Service) {
     const status = approve ? 'APPROVED' : 'REJECTED';
     const detail = !approve || reason?.trim() ? text(reason, 'decision note', 500) : null;
     await transition(ctx, db.requisitions, row, expectedVersion, { status, decisionReason: detail, decidedBy: ctx.actor });
-    await audit(ctx, `REQUISITION_${status}`, row.ID, detail ?? undefined);
+    const event = `REQUISITION_${status}`;
+    const { outboxID, occurredAt } = await audit(ctx, event, row.ID, detail ?? undefined);
+    await ctx.tx.run(INSERT.into(notificationJobs).entries({
+      ID: outboxID, organization: ctx.organization, recipient: row.requester,
+      resource: row.ID, event, availableAt: occurredAt,
+    }));
     return read(ctx, db.requisitions, row.ID);
   });
 

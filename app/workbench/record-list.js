@@ -40,13 +40,18 @@ export function listControls(view, criteria, suppliers, statusNames) {
   const status = spec.statuses ? `<label>Status<select name="status">
     ${option('', 'All statuses', criteria.status)}
     ${spec.statuses.map(value => option(value, statusNames[value], criteria.status)).join('')}</select></label>` : '';
-  return `<form class="record-controls" id="record-controls" aria-label="Record filters">
+  const active = [criteria.supplier, criteria.status, criteria.sort !== 'newest', criteria.size !== 25].filter(Boolean).length;
+  return `<form class="record-controls ledger-controls" id="record-controls" aria-label="Record filters">
     <label>Search<input type="search" name="search" maxlength="80" value="${escape(criteria.search)}"></label>
-    ${supplier}${status}
-    <label>Sort by<select name="sort">${Object.entries(orderLabels).map(([key, label]) => option(key, label, criteria.sort)).join('')}</select></label>
-    <label>Page size<select name="size">${sizes.map(size => option(size, size, criteria.size)).join('')}</select></label>
     <div class="record-actions"><button class="secondary" type="submit">Apply filters</button>
-      <button class="text-button" id="reset-records" type="button">Reset</button></div>
+      ${active || criteria.search || criteria.from ? '<button class="text-button" id="reset-records" type="button">Reset</button>' : ''}</div>
+    <details class="record-disclosure"${criteria.filtersOpen ? ' open' : ''}>
+      <summary>More filters${active ? ` (${active})` : ''}</summary>
+      <div class="record-advanced">${supplier}${status}
+        <label>Sort by<select name="sort">${Object.entries(orderLabels).map(([key, label]) => option(key, label, criteria.sort)).join('')}</select></label>
+        <label>Page size<select name="size">${sizes.map(size => option(size, size, criteria.size)).join('')}</select></label>
+      </div>
+    </details>
     ${criteria.from && criteria.through ? `<p class="quiet">Report period ${escape(criteria.from)} to ${escape(criteria.through)}</p>` : ''}
   </form>`;
 }
@@ -58,5 +63,6 @@ export function listCriteria(form) {
     skip: 0, size: sizes.includes(size) ? size : 25,
     search: String(data.get('search') ?? '').trim().slice(0, 80),
     status: data.get('status') ?? '', supplier: data.get('supplier') ?? '', sort: data.get('sort') ?? 'newest',
+    filtersOpen: form.querySelector('details').open,
   };
 }

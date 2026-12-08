@@ -2,6 +2,8 @@
 
 Enterprise procurement workbench for requisitions, purchase orders, goods receipts, and invoice reconciliation. SAP CAP serves the CDS model and OData V4 endpoints. The browser workbench supports the operational workflow and a separate SAP Fiori elements report uses the same read model.
 
+[Project guide](docs/PROJECT_GUIDE.md) covers the demo walkthrough, stack, skills demonstrated, test commands and verification evidence. The current advanced demo is available on [port 4179](http://127.0.0.1:4179/workbench/).
+
 ## Run locally
 
 Use Node.js 24.23.0 and npm from a regular PowerShell session.

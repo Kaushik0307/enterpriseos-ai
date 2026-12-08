@@ -8,6 +8,7 @@ let server;
 let base;
 
 test.beforeAll(async () => {
+  process.env.ENTERPRISEOS_NOTIFICATION_WORKER = '1';
   server = await start({ port: 0, in_memory: true });
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -79,6 +80,21 @@ test('runs the procurement workflow through the workbench and isolates Harbor da
   await evidence(page, '05-approval');
   await page.getByRole('button', { name: 'Approve requisition' }).click();
   await expect(page.getByRole('status')).toHaveText('Requisition approved.');
+
+  await switchAccount(page, 'requester');
+  await openSection(page, 'Notifications');
+  const decision = page.getByRole('button', { name: 'Requisition approved', exact: true });
+  await expect.poll(async () => {
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    return decision.count();
+  }).toBe(1);
+  await expect(page.getByRole('cell', { name: 'Unread', exact: true })).toBeVisible();
+  if (process.env.ENTERPRISEOS_WORKFLOW_EVIDENCE === '1') await page.screenshot({ path: 'docs/workflow/notifications.png' });
+  await decision.click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await page.getByRole('button', { name: 'Mark as read', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'Read', exact: true })).toBeVisible();
 
   await switchAccount(page, 'buyer');
   await page.getByRole('button', { name: title, exact: true }).click();
@@ -158,10 +174,35 @@ test('fits a mobile viewport and supports keyboard entry', async ({ page }, info
   await expect(page.getByRole('dialog')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: info.outputPath('mobile-workbench.png') });
+  if (process.env.ENTERPRISEOS_WORKFLOW_EVIDENCE === '1') await page.screenshot({ path: 'docs/workflow/mobile-workbench.png' });
   await evidence(page, '13-mobile');
   await page.setViewportSize({ width: 768, height: 1024 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
   await evidence(page, '14-tablet');
+});
+
+test('loads local Anime.js motion, honors reduced motion and keeps dialog focus', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    const original = Element.prototype.animate;
+    window.dialogAnimations = 0;
+    Element.prototype.animate = function (...args) {
+      if (this.id === 'editor-content') window.dialogAnimations++;
+      return original.apply(this, args);
+    };
+  });
+  await startDemo(page);
+  const response = page.waitForResponse(result => result.url() === `${base}/workbench/assets/anime.esm.min.js`);
+  await page.getByRole('button', { name: 'New requisition' }).click();
+  expect((await response).ok()).toBeTruthy();
+  await expect(page.getByLabel('Title')).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.dialogAnimations)).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => { window.dialogAnimations = 0; });
+  await page.getByRole('button', { name: 'New requisition' }).click();
+  await expect(page.getByLabel('Title')).toBeFocused();
+  expect(await page.evaluate(() => window.dialogAnimations)).toBe(0);
 });
 
 test('loads the real Fiori elements report with authenticated OData metadata', async ({ browser }) => {
@@ -287,11 +328,15 @@ test('filters and sorts at the server and moves past the first page', async ({ p
   }
   await startDemo(page);
   await page.getByLabel('Search').fill(prefix);
+  await expect(page.getByLabel('Page size')).toBeHidden();
+  await page.getByText('More filters', { exact: true }).focus();
+  await page.keyboard.press('Enter');
   await page.getByLabel('Page size').selectOption('10');
   await page.getByLabel('Sort by').selectOption('name');
   await page.getByLabel('Status').selectOption('DRAFT');
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(page.getByText('Showing 1–10 of 12')).toBeVisible();
+  await expect(page.getByText('More filters (3)', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: `${prefix} 01`, exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: `${prefix} 11`, exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Next page' }).click();

@@ -3,7 +3,10 @@ const { closeSync, openSync, readFileSync, realpathSync, rmSync } = require('nod
 const { dirname, extname, join, relative, resolve } = require('node:path');
 
 const migrations = join(__dirname, '..', 'db', 'migrations', 'sqlite');
-const sqliteVersion = 4;
+const sqliteVersion = 5;
+const additiveTables = new Map([
+  ['enterpriseos_CommandReceipts', 3], ['enterpriseos_NotificationJobs', 5], ['enterpriseos_Notifications', 5],
+]);
 const tableQuery = "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
 
 function reserve(file) {
@@ -58,6 +61,9 @@ async function migrateSqlite(source, target) {
     db.prepare('ATTACH DATABASE ? AS previous').run(previous);
     db.exec('BEGIN');
     db.exec(readFileSync(join(migrations, '004-baseline.sql'), 'utf8'));
+    db.exec(readFileSync(join(migrations, '005-notification-queue.sql'), 'utf8'));
+    const sourceVersion = db.prepare('PRAGMA previous.user_version').get().user_version;
+    if (sourceVersion > sqliteVersion) throw new Error('The source database uses a newer schema version.');
     const sourceTables = new Set(db.prepare(tableQuery.replace('sqlite_schema', 'previous.sqlite_schema')).all().map(row => row.name));
     const targetTables = db.prepare(tableQuery).all().map(row => row.name);
     if ([...sourceTables].some(table => !targetTables.includes(table) && !/^cds_model$/i.test(table))) {
@@ -66,7 +72,7 @@ async function migrateSqlite(source, target) {
     const counts = {};
     for (const table of targetTables) {
       if (!sourceTables.has(table)) {
-        if (table === 'enterpriseos_CommandReceipts') continue;
+        if (sourceVersion < additiveTables.get(table)) continue;
         throw new Error(`The source database is missing ${table}.`);
       }
       counts[table] = copyRows(db, table);

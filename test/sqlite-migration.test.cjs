@@ -30,12 +30,12 @@ test('migrates a legacy SQLite copy and keeps an independent rollback snapshot',
   const { sourcePath, target } = fixture(context);
   const original = readFileSync(sourcePath);
   const result = await migrateSqlite(sourcePath, target);
-  assert.equal(result.version, 4);
+  assert.equal(result.version, 5);
   assert.equal(result.counts.enterpriseos_Requisitions, 1);
   assert.deepEqual(readFileSync(sourcePath), original);
   const db = new DatabaseSync(target);
   try {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 5);
     assert.equal(db.prepare('PRAGMA foreign_key_list(enterpriseos_Requisitions)').all().length, 1);
     assert.equal(db.prepare('SELECT title FROM enterpriseos_Requisitions').get().title, 'Keep approved data');
     assert.equal(db.prepare('SELECT count(*) AS count FROM enterpriseos_CommandReceipts').get().count, 0);

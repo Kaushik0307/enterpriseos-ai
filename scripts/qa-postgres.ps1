@@ -76,6 +76,11 @@ try {
     $countsSql = "SELECT count(*) || ',' || count(*) FILTER (WHERE status='MATCHED') FROM enterpriseos_invoices;"
     $before = Invoke-QaSql $countsSql
     if ("$before" -notmatch '^[1-9]\d*,[1-9]\d*$') { throw 'Expected exercised invoice data.' }
+    $queueSql = "SELECT status || ':' || count(*) FROM enterpriseos_notificationjobs GROUP BY status ORDER BY status;"
+    $queueBefore = (Invoke-QaSql $queueSql) -join ', '
+    if ($queueBefore -notmatch 'DEAD:[1-9]' -or $queueBefore -notmatch 'DELIVERED:[1-9]' -or $queueBefore -notmatch 'PENDING:[1-9]') {
+        throw 'Expected persisted pending, delivered and exhausted notification jobs.'
+    }
 
     'Sample query plan on small test fixture:' | Add-Content -LiteralPath $evidence
     Invoke-QaSql "EXPLAIN (ANALYZE, BUFFERS) SELECT orderline_id, quantity FROM enterpriseos_goodsreceiptlines WHERE organization='ASTER' AND purchaseorder_id=(SELECT purchaseorder_id FROM enterpriseos_goodsreceiptlines ORDER BY id LIMIT 1);" | Add-Content -LiteralPath $evidence
@@ -86,6 +91,9 @@ try {
     $after = Invoke-QaSql $countsSql
     if ($before -ne $after) { throw 'Invoice totals changed after database restart.' }
     "Invoice totals (all, matched), before/after PostgreSQL restart: $before / $after" | Add-Content -LiteralPath $evidence
+    $queueAfter = (Invoke-QaSql $queueSql) -join ', '
+    if ($queueAfter -ne $queueBefore) { throw 'Notification queue state changed after database restart.' }
+    "Notification queue after restart: $queueAfter" | Add-Content -LiteralPath $evidence
     $sample = node scripts/qa-sample.cjs | Select-String -Pattern '^QA_SAMPLE '
     if ($LASTEXITCODE -ne 0 -or -not $sample) { throw 'Independent CAP restart/latency sample failed.' }
     $sample.Line | Add-Content -LiteralPath $evidence
@@ -106,6 +114,9 @@ try {
         $restored = docker exec $container psql -X -U enterpriseos -d enterpriseos_qa_restore -At -v ON_ERROR_STOP=1 -c $countsSql
         if ($LASTEXITCODE -ne 0 -or $restored -ne $before) { throw 'Backup restore did not preserve invoice counts.' }
         "Logical backup restored into a separate database; invoice totals (all, matched): $restored" | Add-Content -LiteralPath $evidence
+        $queueRestored = (docker exec $container psql -X -U enterpriseos -d enterpriseos_qa_restore -At -v ON_ERROR_STOP=1 -c $queueSql) -join ', '
+        if ($LASTEXITCODE -ne 0 -or $queueRestored -ne $queueBefore) { throw 'Backup did not preserve the notification queue.' }
+        "Notification queue restored: $queueRestored" | Add-Content -LiteralPath $evidence
     }
     'PostgreSQL container snapshot (post-sample):' | Add-Content -LiteralPath $evidence
     docker stats --no-stream --format '{{.CPUPerc}} CPU | {{.MemUsage}} memory' $container | Add-Content -LiteralPath $evidence

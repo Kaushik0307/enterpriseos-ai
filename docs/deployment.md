@@ -19,6 +19,8 @@ npm.cmd run dev
 
 Run `docker compose stop postgres` when finished. Use a separate disposable PostgreSQL database for automated testing. After applying the CDS schema there, set `ENTERPRISEOS_TEST_POSTGRES=1` and use `node --test test/procurement.test.cjs` following a build. The tests create transaction records.
 
+Apply migration 005 before setting `ENTERPRISEOS_NOTIFICATION_WORKER=1`. The local configuration, retry behavior and inbox checks are documented in the [approval notification runbook](workflow/NOTIFICATIONS.md).
+
 Use the versioned [database rollout](m5/DATABASE_ROLLOUT.md) for new and legacy deployments. Back up and verify restore before migrating a persistent PostgreSQL environment. The hosted migration command does not seed demo data.
 
 ## Hosted configuration

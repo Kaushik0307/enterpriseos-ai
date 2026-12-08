@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const cds = require('@sap/cds');
 const start = require('../server');
+const { deliverNotifications, notificationJobs, notifications } = require('../dist/srv/notifications');
 
 const ASTER = '180e6aaa-8893-4d4e-a2cb-6034ff982110';
 const HARBOR = '7957a8d3-a3f0-46bf-9f28-f40d657d8421';
@@ -68,6 +69,72 @@ function key(row, field) {
 function ref(label) {
   return `${label}-${randomUUID().slice(0, 8).toUpperCase()}-${nextReference++}`;
 }
+
+test('delivers decisions once and scopes notification reads to sender-independent recipient identity', async () => {
+  const draft = await successful('requester', 'createRequisition', createInput());
+  const submitted = await successful('requester', 'submitRequisition', key(draft, 'requisitionID'));
+  const decision = { ...key(submitted, 'requisitionID'), approve: true };
+  const headers = { 'Idempotency-Key': randomUUID() };
+  const first = await call('approver', 'decideRequisition', decision, { headers });
+  const repeat = await call('approver', 'decideRequisition', decision, { headers });
+  assert.equal(first.status, 200);
+  assert.deepEqual(repeat.data, first.data);
+  const jobs = await cds.db.run(cds.ql.SELECT.from(notificationJobs).where({ resource: draft.ID }));
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].status, 'PENDING');
+  await Promise.all([deliverNotifications(cds.db), deliverNotifications(cds.db)]);
+  await deliverNotifications(cds.db);
+  const filter = `Notifications?$filter=resource eq ${draft.ID}`;
+  const personal = (await successful('requester', filter)).value;
+  assert.equal(personal.length, 1);
+  const notification = personal[0];
+  assert.equal(notification.event, 'REQUISITION_APPROVED');
+  assert.equal(notification.readAt, null);
+  const mark = { notificationID: notification.ID };
+  for (const other of ['approver', 'auditor', 'harbor']) {
+    assert.equal((await successful(other, filter)).value.length, 0);
+    assert.equal((await call(other, 'markNotificationRead', mark)).status, 404);
+  }
+  const read = await successful('requester', 'markNotificationRead', mark);
+  assert.ok(read.readAt);
+  assert.equal((await successful('requester', 'markNotificationRead', mark)).readAt, read.readAt);
+  assert.ok([403, 405].includes((await call('requester', `Notifications(${notification.ID})`,
+    { readAt: null }, { method: 'PATCH' })).status));
+});
+
+test('retries database delivery after backoff, resumes and records exhausted notifications', async () => {
+  const { SELECT, INSERT, DELETE } = cds.ql;
+  async function captureJob() {
+    const draft = await successful('requester', 'createRequisition', createInput());
+    const submitted = await successful('requester', 'submitRequisition', key(draft, 'requisitionID'));
+    await successful('approver', 'decideRequisition', {
+      ...key(submitted, 'requisitionID'), approve: false, reason: 'Review delivery failure fixture',
+    });
+    return cds.db.run(SELECT.one.from(notificationJobs).where({ resource: draft.ID }));
+  }
+  const recoverable = await captureJob();
+  const exhausted = await captureJob();
+  const baseTime = Date.now() + 1_000;
+  // A conflicting key simulates a rolled-back delivery while allowing the failure ledger to commit.
+  for (const { ID, organization, recipient, resource, event } of [recoverable, exhausted]) {
+    await cds.db.run(INSERT.into(notifications).entries({
+      ID, organization, recipient, resource, event, createdAt: new Date(baseTime).toISOString(),
+    }));
+  }
+  const lookup = ID => cds.db.run(SELECT.one.from(notificationJobs).where({ ID }));
+  assert.equal((await deliverNotifications(cds.db, new Date(baseTime))).retried, 2);
+  assert.equal((await deliverNotifications(cds.db, new Date(baseTime + 29_999))).retried, 0);
+  assert.equal((await lookup(recoverable.ID)).attempts, 1);
+  await cds.db.run(DELETE.from(notifications).where({ ID: recoverable.ID }));
+  for (const offset of [30_000, 90_000, 210_000, 450_000]) {
+    await deliverNotifications(cds.db, new Date(baseTime + offset));
+  }
+  assert.equal((await lookup(recoverable.ID)).status, 'DELIVERED');
+  assert.equal((await lookup(exhausted.ID)).status, 'DEAD');
+  assert.equal((await lookup(exhausted.ID)).attempts, 5);
+  await cds.db.run(DELETE.from(notifications).where({ ID: exhausted.ID }));
+  assert.equal((await deliverNotifications(cds.db, new Date(baseTime + 2_000_000))).delivered, 0);
+});
 
 async function orderFixture() {
   const draft = await successful('requester', 'createRequisition', createInput());

@@ -21,7 +21,7 @@ async function verifyLegacy() {
     assert.equal(rolledBack.history, null);
     await db.run(`INSERT INTO enterpriseos_Suppliers (id, organization, code, name)
       VALUES ('legacy-supplier','ASTER','LEGACY','Legacy supplier')`);
-    assert.equal((await migratePostgres(db)).version, 4);
+    assert.equal((await migratePostgres(db)).version, 5);
     assert.deepEqual((await migratePostgres(db)).applied, []);
     const [preserved] = await db.run("SELECT title, total FROM enterpriseos_Requisitions WHERE id='legacy-request'");
     assert.equal(preserved.title, 'Legacy fixture');

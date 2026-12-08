@@ -123,3 +123,26 @@ entity CommandReceipts {
       response    : LargeString not null;
       createdAt   : Timestamp not null;
 }
+
+type NotificationEvent : String(40) enum { REQUISITION_APPROVED; REQUISITION_REJECTED; }
+type JobStatus : String(12) enum { PENDING; DELIVERED; DEAD; }
+
+entity NotificationJobs : OrganizationOwned {
+  key ID       : UUID;
+  recipient    : String(100) not null;
+  resource     : UUID not null;
+  event        : NotificationEvent not null;
+  availableAt  : Timestamp not null;
+  status       : JobStatus not null default 'PENDING';
+  attempts     : Integer not null default 0;
+  completedAt  : Timestamp;
+}
+
+entity Notifications : OrganizationOwned {
+  key ID       : UUID;
+  recipient    : String(100) not null;
+  resource     : UUID not null;
+  event        : NotificationEvent not null;
+  createdAt    : Timestamp not null;
+  readAt       : Timestamp;
+}

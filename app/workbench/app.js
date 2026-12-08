@@ -1,6 +1,8 @@
 import { bindDraftLines, displayMoney, draftForm, draftValues, escape, invoiceForm, lineValues, receiptForm, submit } from './forms.js';
 import { defaultList, listControls, listCriteria, listQuery } from './record-list.js';
 import { mountAnalytics } from './analytics.js';
+import { renderNotifications } from './notifications.js';
+import { settleIn } from './motion.js';
 
 const apiRoot = '/odata/v4/procurement/';
 const sections = {
@@ -9,6 +11,7 @@ const sections = {
   invoices: ['Invoices', 'Review three-way matches and resolve exceptions.', 'Invoices'],
   activity: ['Activity log', 'Review actions recorded for your organization.', 'AuditEvents'],
   analytics: ['Procurement analytics', 'Review current commitments and matching performance.'],
+  notifications: ['Notifications', 'Review requisition decisions sent to your workspace account.'],
   policy: ['Policy assistant', 'Search procurement policies for your organization.'],
 };
 const profiles = {
@@ -43,6 +46,7 @@ function message(value, error = false) {
   notice.hidden = !value;
   notice.textContent = value;
   notice.classList.toggle('error', error);
+  if (value) void settleIn(notice, { distance: 0, duration: 140 });
 }
 
 async function api(path, payload, credential = state.auth) {
@@ -149,6 +153,7 @@ function renderShell() {
     if (button.dataset.view === 'analytics') {
       button.hidden = !state.procurementAnalytics || !['Approver', 'Buyer', 'AccountsPayable', 'Auditor'].some(role);
     }
+    if (button.dataset.view === 'notifications') button.hidden = !state.notificationCenter;
     if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
@@ -171,6 +176,17 @@ async function refresh() {
   const view = state.view;
   const definition = sections[view];
   content.setAttribute('aria-busy', 'true');
+  if (view === 'notifications') {
+    content.innerHTML = heading(definition);
+    const panel = document.createElement('div');
+    content.append(panel);
+    renderNotifications(panel, api, async ID => {
+      const row = await api(`Requisitions(${ID})`);
+      if (current === state.revision) await inspect('requisitions', row);
+    });
+    content.setAttribute('aria-busy', 'false');
+    return;
+  }
   if (view === 'analytics') {
     content.innerHTML = heading(definition) + '<p>Loading report filters…</p>';
     try {
@@ -265,7 +281,7 @@ function renderList(definition, view, total, metrics, criteria) {
     event.preventDefault();
     show({ ...listCriteria(event.currentTarget), from: criteria.from, through: criteria.through });
   });
-  content.querySelector('#reset-records').addEventListener('click', () => show(defaultList()));
+  content.querySelector('#reset-records')?.addEventListener('click', () => show(defaultList()));
   content.querySelector('#previous-records').addEventListener('click', () =>
     show({ ...criteria, skip: Math.max(0, criteria.skip - criteria.size) }));
   content.querySelector('#next-records').addEventListener('click', () =>
@@ -286,6 +302,7 @@ function open(title, body) {
   dialog.scrollTop = 0;
   if (!dialog.open) dialog.showModal();
   editorContent.querySelector('input:not([readonly]), select, textarea, button')?.focus();
+  void settleIn(editorContent, { distance: 5, duration: 170 });
 }
 
 function bindAction(handler, confirmation) {
@@ -472,12 +489,13 @@ async function policySearch(event) {
   }
 }
 
-nav.addEventListener('click', event => {
+nav.addEventListener('click', async event => {
   const view = event.target.closest('[data-view]')?.dataset.view;
   if (!view || view === state.view) return;
   state.view = view;
   message('');
-  refresh();
+  await refresh();
+  if (state.view === view) void settleIn(content.querySelector('h1'));
 });
 
 async function initialize() {
@@ -489,6 +507,7 @@ async function initialize() {
     state.revisionWorkflow = configuration.revisionWorkflow === true;
     state.partialInvoicing = configuration.partialInvoicing === true;
     state.procurementAnalytics = configuration.procurementAnalytics === true;
+    state.notificationCenter = configuration.notificationCenter === true;
     if (state.localDemo) login();
     else {
       state.user = await api('session()');

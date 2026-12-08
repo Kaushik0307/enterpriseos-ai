@@ -3,7 +3,10 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 const dir = join(__dirname, '..', 'db', 'migrations', 'postgres');
-const migrations = ['001-baseline.sql', '002-foreign-keys.sql', '003-write-durability.sql', '004-partial-invoicing.sql'];
+const migrations = [
+  '001-baseline.sql', '002-foreign-keys.sql', '003-write-durability.sql', '004-partial-invoicing.sql',
+  '005-notification-queue.sql',
+];
 const historyTable = 'enterpriseos_schema_history';
 const normalize = value => value.toLowerCase().replace(/\s+/g, '').replaceAll('"', '').replace(/;$/, '');
 const canonicalType = type => normalize(type.replace(/^varchar/i, 'character varying')

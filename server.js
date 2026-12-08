@@ -33,7 +33,11 @@ cds.on('bootstrap', app => {
   app.get('/workbench/config', (_request, response) => {
     response.set('Cache-Control', 'no-store').json({
       localDemo: localIdentity, revisionWorkflow: true, partialInvoicing: true, procurementAnalytics: true,
+      notificationCenter: process.env.ENTERPRISEOS_NOTIFICATION_WORKER === '1',
     });
+  });
+  app.get('/workbench/assets/anime.esm.min.js', (_request, response) => {
+    response.sendFile(path.join(__dirname, 'node_modules', 'animejs', 'dist', 'bundles', 'anime.esm.min.js'));
   });
   app.use('/workbench', (_request, response, next) => {
     response.set('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
@@ -45,5 +49,11 @@ cds.on('bootstrap', app => {
 
 module.exports = options => {
   assertHostedIdentity(cds.env.requires.auth);
-  return cds.server({ ...options, cors: false });
+  const starting = cds.server({ ...options, cors: false });
+  if (process.env.ENTERPRISEOS_NOTIFICATION_WORKER !== '1') return starting;
+  return starting.then(server => {
+    const { startNotificationWorker } = require('./dist/srv/notifications');
+    server.once('close', startNotificationWorker(cds.db));
+    return server;
+  });
 };

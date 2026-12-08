@@ -23,6 +23,8 @@ service ProcurementService {
   entity InvoiceLines as projection on db.InvoiceLines;
   @readonly @restrict: [{ grant: 'READ', where: (organization = $user.organization) }]
   entity AuditEvents as projection on db.AuditEvents;
+  @readonly @restrict: [{ grant: 'READ', where: (organization = $user.organization and recipient = $user) }]
+  entity Notifications as projection on db.Notifications;
 
   type DraftLine {
     description : String(120) not null;
@@ -100,6 +102,7 @@ service ProcurementService {
   @requires: ['Approver', 'Buyer', 'AccountsPayable', 'Auditor']
   function analytics(from: Date not null, through: Date not null, supplierID: UUID) returns Analytics;
   action askPolicy(question: String(500) not null) returns PolicyAnswer;
+  action markNotificationRead(notificationID: UUID not null) returns Notifications;
 
   @requires: 'Requester'
   action createRequisition(title: String(120) not null, description: String(1000),
