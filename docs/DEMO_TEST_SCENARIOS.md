@@ -38,3 +38,5 @@ Use the **Search** field in the relevant list and enter the code or title. These
 | Verify isolation | Open the public URL in a second browser profile, start testing and paste a record link created in the first profile. | **Record unavailable.** The first profile can still open its record. |
 
 The totals are for the fresh sample snapshot. Creating or reconciling records changes the report. The [Excel sample workbook](../output/fixtures/EnterpriseOS_AI_Sample_Data.xlsx) provides additional manual inputs.
+
+To repeat the hosted API checks with Node.js, run `node scripts/check-hosted-practice.cjs` from the repository. It opens two temporary workspaces, verifies the expected outcomes, and confirms that the shared records stay as seeded.

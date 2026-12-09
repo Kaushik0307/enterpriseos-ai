@@ -1,0 +1,13 @@
+Hosted URL: https://enterpriseos-ai-preview.onrender.com/workbench/
+Deploy commit: 48e01c5
+Compute plan: Free
+
+PASS initial analytics, amounts and reconciliation totals
+PASS record states and isolation across two public sessions
+PASS independent approvals, over-limit approval refusal and in-app notice
+PASS rejected-request revision, resubmission and unique supplier code
+PASS split billing, duplicate invoice, partial receipt, reconciliation, audit and closure
+PASS policy citation and unchanged shared dataset
+
+Hosted Edge: 3 passed (preview, practice and portfolio).
+Local persistence: the same closed sample order ID and status survived a process restart.

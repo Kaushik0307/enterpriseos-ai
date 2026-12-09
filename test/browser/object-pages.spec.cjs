@@ -9,12 +9,12 @@ test('signed-in role opens a record page, reloads its link and can open its auth
   await expect(page.getByRole('heading', { name: 'Purchasing overview' })).toBeVisible();
   await expect(page.getByText('Ananya Rao', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Activity log', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Spare machine guards', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Spare machine guards' })).toBeVisible();
+  await page.getByRole('button', { name: 'DEMO-02 Nashik safety restock', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'DEMO-02 Nashik safety restock' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Requisition items' })).toBeVisible();
   await expect(page).toHaveURL(/#requisitions\/[a-f\d-]{36}$/i);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Spare machine guards' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'DEMO-02 Nashik safety restock' })).toBeVisible();
   await page.getByRole('button', { name: '← Requisitions' }).click();
   await page.getByRole('button', { name: 'New requisition', exact: true }).click();
   await expect(page.getByRole('dialog').getByLabel('Title')).toBeFocused();
