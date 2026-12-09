@@ -13,3 +13,4 @@
   ok 13 test\browser\workbench.spec.cjs:410:1 › displays persisted analytics, exports supplier commitments and drills into orders (2.8s)
   1 skipped
   12 passed (49.4s)
+After the temporary database change, three targeted Edge tests passed, covering signed-in object pages and the portfolio preview.

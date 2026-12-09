@@ -31,7 +31,7 @@ For example, a maintenance team orders three units and receives two. A supplier 
 1. Open the read-only workbench and show how an invoice exception links to its transaction. Show analytics and the activity log.
 2. Use the walkthrough to show approval and reconciliation. For hands-on writes, run the local app and switch among the synthetic roles.
 3. Explain how three-way matching works and where the transaction boundaries are. Start with [CDS services](../srv/procurement.cds), [workflow handlers](../srv/workflow.ts), [notifications](../srv/notifications.ts) and the [migration runbook](m5/DATABASE_ROLLOUT.md).
-4. Describe a trade-off. SQLite makes local evaluation simple. PostgreSQL supplies an independently tested deployment path and durable shared storage. The public auditor preview uses synthetic in-memory data and HTTP read-only access.
+4. Describe a trade-off. SQLite makes local evaluation simple. PostgreSQL supplies an independently tested deployment path and durable shared storage. The public auditor preview uses temporary synthetic SQLite data and HTTP read-only access.
 
 ### Resume-ready wording
 
@@ -42,4 +42,4 @@ For example, a maintenance team orders three units and receives two. A supplier 
 
 ### Release scope
 
-The read-only CAP preview is backed by real OData requests against synthetic in-memory data. The write-enabled local application supports demo profiles and SQLite or PostgreSQL. Hosted XSUAA, S/4HANA connectivity, live model and RAG, OCR, anomaly detection and configurable SLA workflows remain future milestones. The current policy assistant has a verified deterministic retrieval path with citations.
+The read-only CAP preview is backed by real OData requests against a temporary synthetic database. The write-enabled local application supports demo profiles and SQLite or PostgreSQL. Hosted XSUAA, S/4HANA connectivity, live model and RAG, OCR, anomaly detection and configurable SLA workflows remain future milestones. The current policy assistant has a verified deterministic retrieval path with citations.

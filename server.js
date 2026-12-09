@@ -1,12 +1,36 @@
 const path = require('node:path');
+const { mkdtempSync, rmSync, rmdirSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const cds = require('@sap/cds');
 const express = require('express');
 const { assertHostedIdentity } = require('./srv/hosted-identity.cjs');
 const previewApps = new WeakSet();
 const workspaceApps = new WeakMap();
-const inMemoryDatabase = () => ({
-  kind: 'sqlite', impl: '@cap-js/sqlite', credentials: { url: ':memory:' }, pool: { min: 1, max: 1 },
-});
+async function startSyntheticDatabase(app, options, auth) {
+  const directory = mkdtempSync(path.join(tmpdir(), 'enterpriseos-synthetic-'));
+  const filename = path.join(directory, 'workspace.sqlite');
+  cds.env.requires.db = { kind: 'sqlite', impl: '@cap-js/sqlite', credentials: { url: filename } };
+  cds.env.requires.auth = auth;
+  function removeDatabase() {
+    for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(filename + suffix, { force: true });
+    rmdirSync(directory);
+  }
+  async function dispose() {
+    await cds.db?.disconnect();
+    removeDatabase();
+  }
+  try {
+    cds.once('served', () => require('./scripts/preview-fixtures.cjs')(cds.db, { indianWorkspace: true }));
+    const server = await cds.server({ ...options, app, in_memory: true, cors: false, static: false, index: false });
+    server.once('close', () => {
+      dispose().catch(error => cds.log('workspace').warn('Temporary workspace cleanup failed', { code: error.code }));
+    });
+    return server;
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+}
 
 cds.on('bootstrap', app => {
   app.disable('x-powered-by');
@@ -74,10 +98,7 @@ module.exports = options => {
 module.exports.publicPreview = async options => {
   const app = express();
   previewApps.add(app);
-  cds.env.requires.db = inMemoryDatabase();
-  cds.env.requires.auth = { kind: 'public-preview', impl: 'srv/public-preview-auth.cjs' };
-  cds.once('served', () => require('./scripts/preview-fixtures.cjs')(cds.db, { indianWorkspace: true }));
-  return cds.server({ ...options, app, in_memory: true, cors: false, static: false, index: false });
+  return startSyntheticDatabase(app, options, { kind: 'public-preview', impl: 'srv/public-preview-auth.cjs' });
 };
 
 module.exports.signedInWorkspace = async (accounts, options) => {
@@ -88,10 +109,7 @@ module.exports.signedInWorkspace = async (accounts, options) => {
   const listen = app.listen.bind(app);
   app.listen = port => listen(port, '127.0.0.1');
   workspaceApps.set(app, accounts);
-  cds.env.requires.db = inMemoryDatabase();
-  cds.env.requires.auth = { kind: 'local-session', impl: 'srv/local-session-auth.cjs' };
-  cds.once('served', () => require('./scripts/preview-fixtures.cjs')(cds.db, { indianWorkspace: true }));
-  const server = await cds.server({ ...options, app, in_memory: true, cors: false, static: false, index: false });
+  const server = await startSyntheticDatabase(app, options, { kind: 'local-session', impl: 'srv/local-session-auth.cjs' });
   const { startNotificationWorker } = require('./dist/srv/notifications');
   server.once('close', startNotificationWorker(cds.db));
   return server;

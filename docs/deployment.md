@@ -39,6 +39,6 @@ Local model reranking is optional. Select an approved Ollama model by setting `E
 
 ## Public portfolio preview
 
-Build with `npm ci && npm run build` and start with `npm run preview:public`. This separate entry point uses a fresh in-memory SQLite database, generates synthetic fixtures on every start and creates a fixed CAP Auditor principal for one organization. It rejects HTTP write methods before routing, and its startup config is independent of the production XSUAA entry point. Use `/workbench/config` as a readiness endpoint.
+Build with `npm ci && npm run build` and start with `npm run preview:public`. This separate entry point uses a fresh temporary SQLite database, generates synthetic fixtures on every start and creates a fixed CAP Auditor principal for one organization. It rejects HTTP write methods before routing, and its startup config is independent of the production XSUAA entry point. Use `/workbench/config` as a readiness endpoint.
 
 On Render select a Node web service and the Free plan explicitly. No external database, disk, XSUAA credential or worker is required for this preview. The free instance may sleep when idle. The GitHub Pages walkthrough in `portfolio-site/` remains available independently of the preview.
