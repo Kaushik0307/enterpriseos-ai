@@ -102,6 +102,29 @@ dialog::backdrop { background: #121a368f; }
 .overview-list strong { font-size: 14px; font-weight: 600; text-transform: capitalize; }
 .overview-empty { padding: 12px 17px; }
 .amount { font: 600 13px var(--figures); }
+.overview-records { margin-top: 16px; }
+.overview-columns:has(> :only-child) { grid-template-columns: 1fr; }
+.related-records { display: flex; flex-wrap: wrap; gap: 7px; }
+.object-page { max-width: 1080px; }
+.object-page > header { margin-block: 13px 18px; padding: 20px 26px; border-left: 4px solid var(--accent); background: #e9edf8; }
+.object-page .eyebrow, .object-key { margin-bottom: 5px; }
+.object-key { overflow-wrap: anywhere; font-family: var(--figures); font-size: 11px; }
+.object-body { padding: clamp(13px, 3vw, 27px); }
+.object-lines caption { text-align: left; font: 22px var(--display); padding: 12px 0; }
+.object-lines { margin-bottom: 14px; }
+.object-body .form-actions { justify-content: start; margin-top: 16px; }
+.workspace-mode { --forest: #182f2a; --forest-mid: #29473d; --action: #275847; --action-dark: #1d4235;
+  --ink: #22342d; --muted: #506059; --line: #d8e1db; --canvas: #f2f4ee; --accent: #d48e65; }
+.workspace-mode .sidebar { background-image: linear-gradient(155deg, #294437, transparent 44%); }
+.workspace-mode .overview-banner, .workspace-mode .entry-grid {
+  background: repeating-linear-gradient(133deg, #ffffff03 0 1px, transparent 1px 7px), linear-gradient(133deg, #1c382e, #3c624b);
+}
+.workspace-mode .overview-banner p, .workspace-mode .entry-story p { color: #e0ece1; }
+.workspace-mode .overview-banner .eyebrow, .workspace-mode .entry-story .eyebrow { color: #f4bc93; }
+.workspace-mode .text-button { color: #2a604c; }
+.workspace-mode .overview-banner .primary, .workspace-mode .queue-mark { color: #224638; background: #e0eddf; }
+.workspace-mode .queue-tile:last-child .queue-mark { color: #7b4425; background: #f6e1ce; }
+.workspace-mode th, .workspace-mode .dialog-header, .workspace-mode .object-page > header { background: #e9efe6; }
 
 @media (max-width: 1020px) {
   .overview-stages { display: none; }

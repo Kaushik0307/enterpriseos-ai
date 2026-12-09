@@ -2,6 +2,22 @@
 
 [Local read-only CAP preview](http://127.0.0.1:4191/workbench/) · [Open the local workbench](http://127.0.0.1:4179/workbench/) · [Project brief](PORTFOLIO_BRIEF.md) · [Publication status](status.md)
 
+## Signed-in workspace and Indian sample data
+
+Use `npm.cmd run build` followed by `npm.cmd run workspace:local`, then open [the named workspace](http://127.0.0.1:4192/workbench/). On first start, the command creates `.local-auth/demo-access.tsv` with the generated passwords. The workbook lists account names and roles. The workspace restarts with fresh synthetic records. The file-backed development and PostgreSQL modes are documented separately in [deployment](deployment.md).
+
+Use [the sample workbook](../output/fixtures/EnterpriseOS_AI_Sample_Data.xlsx) for a complete manual walkthrough. The [user and test PDF](../output/pdf/EnterpriseOS_AI_User_and_Test_Guide.pdf) explains where each role enters the data. The [system design PDF](../output/pdf/EnterpriseOS_AI_System_Design_and_Security.pdf) covers entities, API boundaries, sessions and hosting.
+
+```powershell
+$env:ENTERPRISEOS_BROWSER_CHANNEL = 'msedge'
+$env:ENTERPRISEOS_WORKSPACE_URL = 'http://127.0.0.1:4192/workbench/'
+$env:ENTERPRISEOS_REQUESTER_PASSWORD = (
+  Import-Csv -Delimiter "`t" .local-auth/demo-access.tsv | Where-Object username -eq 'ananya.rao'
+).password
+npx.cmd playwright test test/browser/object-pages.spec.cjs
+Remove-Item Env:ENTERPRISEOS_REQUESTER_PASSWORD
+```
+
 EnterpriseOS AI is a SAP CAP procure-to-pay application. Requisitions become orders after approval, receivers record goods against those orders, and Accounts payable checks invoice quantities and prices against the orders and receipts. The system records changes in the audit trail. Select a role to open the purchasing overview. Use its queues to reach filtered records or open Requisitions to start a hands-on transaction in the local app.
 
 ## Start from the repository
@@ -63,7 +79,7 @@ pwsh -NoProfile -File scripts/qa-postgres.ps1 -Evidence docs/workflow/postgres-l
 npm.cmd audit --omit=dev
 ```
 
-Use installed Edge or run `npx.cmd playwright install chromium` and leave `ENTERPRISEOS_BROWSER_CHANNEL` unset. Leave `ENTERPRISEOS_TEST_FIORI` unset when offline. To include the read-only check of `INV-DEMO-01` in an already running original demo, set `ENTERPRISEOS_QA_LIVE=1` before the Edge suite. This optional test expects port 4177. The managed terminal may need its approved local network execution path for loopback tests. Keep generated database files and personal records out of source control.
+Use installed Edge or run `npx.cmd playwright install chromium` and leave `ENTERPRISEOS_BROWSER_CHANNEL` unset. Leave `ENTERPRISEOS_TEST_FIORI` unset when offline. To include the read-only legacy check of `INV-DEMO-01`, set `ENTERPRISEOS_QA_LIVE=1` and set `ENTERPRISEOS_QA_ORIGIN` to a running legacy demo that contains the sample invoice. The independent portfolio-preview test uses a freshly seeded `INV-DEMO-01`. Keep generated databases, the local access file and personal records out of source control.
 
 The suites cover authorization boundaries, stale writes and duplicate commands, quantity allocation, reconciliation, analytics, notification retries and restart persistence, focus and reduced motion. Review [Node results](workflow/node-results.txt), [PostgreSQL results](workflow/postgres-results.txt), [Edge results](workflow/edge-results.txt), the [desktop inbox](workflow/notifications.png) and the [mobile workbench](workflow/mobile-workbench.png).
 

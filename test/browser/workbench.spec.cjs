@@ -287,11 +287,12 @@ test('clears the previous organization records before a delayed account refresh'
 
 test('reads the original seeded invoice in the running demonstration without changes', async ({ page }) => {
   test.skip(process.env.ENTERPRISEOS_QA_LIVE !== '1', 'Live demo check is explicit and read-only.');
+  const demoOrigin = process.env.ENTERPRISEOS_QA_ORIGIN || 'http://127.0.0.1:4177';
   const writes = [];
   page.on('request', request => {
-    if (request.url().startsWith('http://127.0.0.1:4177/odata/') && request.method() !== 'GET') writes.push(request.method());
+    if (request.url().startsWith(demoOrigin + '/odata/') && request.method() !== 'GET') writes.push(request.method());
   });
-  await page.goto('http://127.0.0.1:4177/workbench/');
+  await page.goto(demoOrigin + '/workbench/');
   await page.getByLabel('Demo account', { exact: true }).selectOption('ap');
   await page.getByRole('button', { name: 'Open workspace' }).click();
   await openSection(page, 'Invoices');

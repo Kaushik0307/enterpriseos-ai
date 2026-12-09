@@ -21,7 +21,7 @@ service ProcurementService {
   entity Invoices as projection on db.Invoices;
   @readonly @restrict: [{ grant: 'READ', where: (organization = $user.organization) }]
   entity InvoiceLines as projection on db.InvoiceLines;
-  @readonly @restrict: [{ grant: 'READ', where: (organization = $user.organization) }]
+  @readonly @restrict: [{ grant: 'READ', to: ['Buyer', 'Auditor'], where: (organization = $user.organization) }]
   entity AuditEvents as projection on db.AuditEvents;
   @readonly @restrict: [{ grant: 'READ', where: (organization = $user.organization and recipient = $user) }]
   entity Notifications as projection on db.Notifications;
@@ -42,6 +42,8 @@ service ProcurementService {
   }
   type Session {
     username      : String;
+    displayName   : String;
+    organizationName : String;
     organization  : String;
     roles         : many String;
     approvalLimit : String;
@@ -103,6 +105,8 @@ service ProcurementService {
   function analytics(from: Date not null, through: Date not null, supplierID: UUID) returns Analytics;
   action askPolicy(question: String(500) not null) returns PolicyAnswer;
   action markNotificationRead(notificationID: UUID not null) returns Notifications;
+  @requires: 'Buyer'
+  action createSupplier(code: String(30) not null, name: String(100) not null) returns Suppliers;
 
   @requires: 'Requester'
   action createRequisition(title: String(120) not null, description: String(1000),

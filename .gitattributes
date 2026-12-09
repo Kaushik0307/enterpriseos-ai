@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.png binary
+output/pdf/*.pdf binary
+output/fixtures/*.xlsx binary

@@ -70,6 +70,16 @@ function ref(label) {
   return `${label}-${randomUUID().slice(0, 8).toUpperCase()}-${nextReference++}`;
 }
 
+test('registers a supplier only for buyers and serializes duplicate organization codes', async () => {
+  const sample = { code: ref('PUN'), name: 'Pune Calibration Test Supply' };
+  assert.equal((await call('requester', 'createSupplier', sample)).status, 403);
+  const claims = await Promise.all([call('buyer', 'createSupplier', sample), call('buyer', 'createSupplier', sample)]);
+  assert.deepEqual(claims.map(result => result.status).sort(), [200, 409]);
+  const supplier = claims.find(result => result.status === 200).data;
+  assert.equal((await successful('buyer', `Suppliers(${supplier.ID})`)).code, sample.code);
+  assert.equal((await call('harbor', `Suppliers(${supplier.ID})`)).status, 404);
+});
+
 test('delivers decisions once and scopes notification reads to sender-independent recipient identity', async () => {
   const draft = await successful('requester', 'createRequisition', createInput());
   const submitted = await successful('requester', 'submitRequisition', key(draft, 'requisitionID'));

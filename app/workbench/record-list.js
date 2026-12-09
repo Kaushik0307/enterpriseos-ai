@@ -4,6 +4,8 @@ const configuration = {
   requisitions: { search: 'title', date: 'modifiedAt', statuses: ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'ORDERED'] },
   orders: { search: 'title', date: 'modifiedAt', statuses: ['OPEN', 'PART_RECEIVED', 'RECEIVED', 'CLOSED'] },
   invoices: { search: 'reference', date: 'modifiedAt', statuses: ['MATCHED', 'EXCEPTION'] },
+  receipts: { search: 'reference', date: 'createdAt', supplier: true },
+  suppliers: { search: 'name', date: 'name', fields: ['code', 'name'] },
   activity: { search: 'event', date: 'occurredAt' },
 };
 const orderLabels = { newest: 'Newest first', oldest: 'Oldest first', name: 'Alphabetical' };
@@ -15,14 +17,17 @@ export function listQuery(view, criteria) {
   const spec = configuration[view];
   const filters = [];
   const search = (view === 'activity' ? criteria.search.replace(/\s+/g, '_') : criteria.search).toLowerCase();
-  if (search) filters.push(`contains(tolower(${spec.search}),'${search.replaceAll("'", "''")}')`);
+  if (search) {
+    const escaped = search.replaceAll("'", "''");
+    filters.push(`(${(spec.fields ?? [spec.search]).map(field => `contains(tolower(${field}),'${escaped}')`).join(' or ')})`);
+  }
   if (spec.statuses?.includes(criteria.status)) filters.push(`status eq '${criteria.status}'`);
-  if (spec.statuses && /^[a-f\d-]{36}$/i.test(criteria.supplier)) filters.push(`supplier_ID eq ${criteria.supplier}`);
+  if ((spec.statuses || spec.supplier) && /^[a-f\d-]{36}$/i.test(criteria.supplier)) filters.push(`supplier_ID eq ${criteria.supplier}`);
   if (view === 'orders' && /^\d{4}-\d{2}-\d{2}$/.test(criteria.from) && /^\d{4}-\d{2}-\d{2}$/.test(criteria.through)) {
     const end = new Date(Date.parse(criteria.through + 'T00:00:00.000Z') + 86400000).toISOString();
     filters.push(`createdAt ge ${criteria.from}T00:00:00.000Z and createdAt lt ${end}`);
   }
-  const order = criteria.sort === 'name' ? `${spec.search} asc` :
+  const order = view === 'suppliers' ? `name ${criteria.sort === 'oldest' ? 'desc' : 'asc'}` : criteria.sort === 'name' ? `${spec.search} asc` :
     `${spec.date} ${criteria.sort === 'oldest' ? 'asc' : 'desc'}`;
   return { $orderby: `${order},ID asc`, $top: criteria.size, $skip: criteria.skip, $count: 'true',
     ...(filters.length ? { $filter: filters.join(' and ') } : {}) };
@@ -34,7 +39,7 @@ function option(value, label, selected) {
 
 export function listControls(view, criteria, suppliers, statusNames) {
   const spec = configuration[view];
-  const supplier = spec.statuses ? `<label>Supplier<select name="supplier">
+  const supplier = spec.statuses || spec.supplier ? `<label>Supplier<select name="supplier">
     ${option('', 'All suppliers', criteria.supplier)}
     ${suppliers.map(item => option(item.ID, item.name, criteria.supplier)).join('')}</select></label>` : '';
   const status = spec.statuses ? `<label>Status<select name="status">
@@ -48,7 +53,8 @@ export function listControls(view, criteria, suppliers, statusNames) {
     <details class="record-disclosure"${criteria.filtersOpen ? ' open' : ''}>
       <summary>More filters${active ? ` (${active})` : ''}</summary>
       <div class="record-advanced">${supplier}${status}
-        <label>Sort by<select name="sort">${Object.entries(orderLabels).map(([key, label]) => option(key, label, criteria.sort)).join('')}</select></label>
+        <label>Sort by<select name="sort">${Object.entries(view === 'suppliers'
+    ? { newest: 'Name A to Z', oldest: 'Name Z to A' } : orderLabels).map(([key, label]) => option(key, label, criteria.sort)).join('')}</select></label>
         <label>Page size<select name="size">${sizes.map(size => option(size, size, criteria.size)).join('')}</select></label>
       </div>
     </details>

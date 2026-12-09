@@ -8,6 +8,7 @@ test-results/
 .env.*
 !.env.example
 .cdsrc-private.json
+.local-auth/
 default-env.json
 *.sqlite
 *.sqlite-*

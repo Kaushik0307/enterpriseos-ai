@@ -28,9 +28,10 @@ test('deployed CAP preview opens the synthetic exception and analytics without s
   await page.getByRole('button', { name: 'INV-DEMO-01', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Invoices', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'INV-DEMO-01', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Invoice INV-DEMO-01', exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Invoice items' })).toBeVisible();
   await expect(page.getByText('Line 1: billed units exceed received units.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review exception' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
   await page.getByRole('navigation').getByRole('button', { name: 'Analytics', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Procurement analytics' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();

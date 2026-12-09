@@ -1,0 +1,15 @@
+  ok  1 test\browser\object-pages.spec.cjs:3:1 › signed-in role opens a record page, reloads its link and can open its authorized form (2.9s)
+  ok  2 test\browser\portfolio.spec.cjs:5:1 › portfolio walkthrough changes scenarios and fits a mobile viewport (869ms)
+  ok  3 test\browser\portfolio.spec.cjs:20:1 › deployed CAP preview opens the synthetic exception and analytics without sign-in (1.7s)
+  ok  4 test\browser\workbench.spec.cjs:59:1 › runs the procurement workflow through the workbench and isolates Harbor data (12.5s)
+  ok  5 test\browser\workbench.spec.cjs:184:1 › fits a mobile viewport and supports keyboard entry (1.2s)
+  ok  6 test\browser\workbench.spec.cjs:201:1 › loads local Anime.js motion, honors reduced motion and keeps dialog focus (1.2s)
+  ok  7 test\browser\workbench.spec.cjs:225:1 › loads the real Fiori elements report with authenticated OData metadata (8.9s)
+  ok  8 test\browser\workbench.spec.cjs:259:1 › clears the previous organization records before a delayed account refresh (2.5s)
+  -   9 test\browser\workbench.spec.cjs:288:1 › reads the original seeded invoice in the running demonstration without changes
+  ok 10 test\browser\workbench.spec.cjs:319:1 › revises a rejected requisition in the browser and submits the edited draft (2.7s)
+  ok 11 test\browser\workbench.spec.cjs:341:1 › filters and sorts at the server and moves past the first page (1.7s)
+  ok 12 test\browser\workbench.spec.cjs:371:1 › registers two invoices against one order in the workbench and closes it (4.1s)
+  ok 13 test\browser\workbench.spec.cjs:410:1 › displays persisted analytics, exports supplier commitments and drills into orders (2.8s)
+  1 skipped
+  12 passed (49.4s)

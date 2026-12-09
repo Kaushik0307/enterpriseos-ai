@@ -21,7 +21,7 @@ function endpoint(entity, query) {
   return `${entity}?${new URLSearchParams(query).toString().replaceAll('+', '%20')}`;
 }
 
-export async function mountOverview(panel, api, { organization, roles, analytics, navigate }) {
+export async function mountOverview(panel, api, { organization, roles, analytics, navigate, openObject }) {
   const priority = Object.keys(priorities).find(role => roles.includes(role));
   const [label, view, status] = (!analytics && priority === 'Auditor' ? null : priorities[priority]) ??
     ['View activity log', 'activity'];
@@ -38,11 +38,13 @@ export async function mountOverview(panel, api, { organization, roles, analytics
     status ? { status } : view === 'requisitions' ? { search: '' } : undefined));
   const output = panel.querySelector('.overview-data');
   try {
-    const [counts, invoices, activity] = await Promise.all([
+    const canAudit = roles.some(role => ['Auditor', 'Buyer'].includes(role));
+    const [counts, invoices, activity, requisitions] = await Promise.all([
       Promise.all(queues.map(queue =>
         api(endpoint(queue.entity + '/$count', { $filter: `status eq '${queue.status}'` })))),
       api(endpoint('Invoices', { $filter: "status eq 'EXCEPTION'", $orderby: 'modifiedAt desc,ID asc', $top: 4 })),
-      api(endpoint('AuditEvents', { $orderby: 'occurredAt desc,ID asc', $top: 5 })),
+      canAudit ? api(endpoint('AuditEvents', { $orderby: 'occurredAt desc,ID asc', $top: 5 })) : null,
+      api(endpoint('Requisitions', { $orderby: 'modifiedAt desc,ID asc', $top: 6 })),
     ]);
     if (!panel.isConnected) return;
     output.innerHTML = `
@@ -59,15 +61,25 @@ export async function mountOverview(panel, api, { organization, roles, analytics
               <span class="amount">${escape(displayMoney(invoice.declaredTotal, invoice.currency))}</span></li>`).join('')}</ul>`
             : '<p class="overview-empty">No invoice exceptions in this organization.</p>'}
         </section>
-        <section class="panel overview-panel" aria-labelledby="activity-heading">
+        ${canAudit ? `<section class="panel overview-panel" aria-labelledby="activity-heading">
           <header><h2 id="activity-heading">Recent activity</h2>
             <button class="text-button" type="button" data-activity>View log</button></header>
           ${activity.value.length ? `<ul class="overview-list activity-feed">${activity.value.map(event => `
             <li><div><strong>${escape(event.event.toLowerCase().replaceAll('_', ' '))}</strong><small>${escape(event.actor)}</small></div>
               <time datetime="${escape(event.occurredAt)}">${escape(date.format(new Date(event.occurredAt)))}</time></li>`).join('')}</ul>`
             : '<p class="overview-empty">Activity appears here as this organization records purchases.</p>'}
-        </section>
-      </div>`;
+        </section>` : ''}
+      </div>
+      <section class="panel overview-panel overview-records">
+        <header><h2>Recent requisitions</h2><button type="button" class="text-button" id="all-requests">View all requisitions</button></header>
+        ${requisitions.value.length ? `<div class="scroll-table" tabindex="0" aria-label="Recent requisitions table">
+          <table><thead><tr><th scope="col">Requisition</th><th scope="col">Requested by</th><th scope="col">Status</th>
+          <th scope="col" class="numeric">Amount</th></tr></thead><tbody>
+          ${requisitions.value.map((row, index) => `<tr><td><button type="button" class="text-button" data-request="${index}">${escape(row.title)}</button></td>
+          <td>${escape(row.requester)}</td><td>${escape(row.status.toLowerCase())}</td>
+          <td class="numeric">${escape(displayMoney(row.total, row.currency))}</td></tr>`).join('')}</tbody></table></div>` :
+          '<p class="overview-empty">No requisitions in this organization.</p>'}
+      </section>`;
     for (const button of output.querySelectorAll('[data-queue]')) {
       const queue = queues[button.dataset.queue];
       button.addEventListener('click', () => navigate(queue.view, { status: queue.status }));
@@ -76,10 +88,14 @@ export async function mountOverview(panel, api, { organization, roles, analytics
       const invoice = invoices.value[button.dataset.invoice];
       button.addEventListener('click', () => navigate('invoices', { search: invoice.reference, status: 'EXCEPTION' }));
     }
-    output.querySelector('[data-activity]').addEventListener('click', () => navigate('activity'));
+    output.querySelector('[data-activity]')?.addEventListener('click', () => navigate('activity'));
+    output.querySelector('#all-requests').addEventListener('click', () => navigate('requisitions', {}));
+    for (const button of output.querySelectorAll('[data-request]')) {
+      button.addEventListener('click', () => openObject('requisitions', requisitions.value[button.dataset.request].ID));
+    }
   } catch {
     if (!panel.isConnected) return;
     output.innerHTML = '<p role="alert">Purchasing queues could not be loaded.</p><button class="secondary" type="button">Try again</button>';
-    output.querySelector('button').addEventListener('click', () => mountOverview(panel, api, { organization, roles, analytics, navigate }));
+    output.querySelector('button').addEventListener('click', () => mountOverview(panel, api, { organization, roles, analytics, navigate, openObject }));
   }
 }

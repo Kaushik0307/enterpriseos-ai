@@ -10,6 +10,7 @@ import {
 
 const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
 const db = {
+  organizations: 'enterpriseos.Organizations',
   suppliers: 'enterpriseos.Suppliers',
   requisitions: 'enterpriseos.Requisitions',
   requisitionLines: 'enterpriseos.RequisitionLines',
@@ -157,19 +158,43 @@ module.exports = cds.service.impl(function (this: Service) {
   this.before('*', request => { organizationOf(request); });
   const mutations = [
     'createRequisition', 'submitRequisition', 'reviseRequisition', 'decideRequisition', 'issueOrder', 'closeOrder',
-    'postReceipt', 'registerInvoice', 'reconcileInvoice',
+    'postReceipt', 'registerInvoice', 'reconcileInvoice', 'createSupplier',
   ];
   this.on(mutations, (request, next) => {
     const ctx = context(request);
     return idempotent(request, ctx.organization, ctx.tx, () => next());
   });
 
-  this.on('session', request => ({
-    username: request.user.id,
-    organization: organizationOf(request),
-    roles: roles.filter(role => request.user.is(role)),
-    approvalLimit: claim(request.user.attr.approvalLimit),
-  }));
+  this.on('session', async request => {
+    const ctx = context(request);
+    const record = await ctx.tx.run(SELECT.one.from(db.organizations).columns('name').where({ code: ctx.organization }));
+    return {
+      username: ctx.actor, displayName: claim(request.user.attr.displayName), organization: ctx.organization,
+      organizationName: record?.name, roles: roles.filter(role => request.user.is(role)),
+      approvalLimit: claim(request.user.attr.approvalLimit),
+    };
+  });
+
+  this.on('createSupplier', async request => {
+    const ctx = context(request);
+    const code = text(request.data.code, 'supplier code', 30).toUpperCase();
+    const name = text(request.data.name, 'supplier name', 100);
+    if (!/^[A-Z0-9][A-Z0-9-]{1,29}$/.test(code)) fail(400, 'Use 2–30 letters, numbers or hyphens for the supplier code.');
+    const duplicate = await ctx.tx.run(SELECT.one.from(db.suppliers).where({ organization: ctx.organization, code }));
+    if (duplicate) fail(409, 'That supplier code already exists in this organization.');
+    const ID = cds.utils.uuid();
+    try {
+      await ctx.tx.run(INSERT.into(db.suppliers).entries({ ID, organization: ctx.organization, code, name, active: true }));
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === '23505' || code === 'SQLITE_CONSTRAINT_UNIQUE' || code === 'ENTITY_ALREADY_EXISTS') {
+        fail(409, 'That supplier code already exists in this organization.');
+      }
+      throw error;
+    }
+    await audit(ctx, 'SUPPLIER_CREATED', ID, code);
+    return read(ctx, db.suppliers, ID);
+  });
 
   this.on('receiptProgress', async request => {
     const ctx = context(request);

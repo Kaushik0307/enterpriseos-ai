@@ -3,10 +3,17 @@ const cds = require('@sap/cds');
 const supplier_ID = '180e6aaa-8893-4d4e-a2cb-6034ff982110';
 const harborSupplier = '7957a8d3-a3f0-46bf-9f28-f40d657d8421';
 
-module.exports = db => db.tx(async tx => {
+module.exports = (db, { indianWorkspace = false } = {}) => db.tx(async tx => {
   const now = Date.now();
   const ID = randomUUID;
   const insert = (entity, entries) => tx.run(cds.ql.INSERT.into(`enterpriseos.${entity}`).entries(entries));
+  const update = (entity, key, values) => tx.run(cds.ql.UPDATE.entity(`enterpriseos.${entity}`).set(values).where(key));
+  if (indianWorkspace) {
+    await update('Organizations', { code: 'ASTER' }, { name: 'Sahyadri Components' });
+    await update('Organizations', { code: 'HARBOR' }, { name: 'Konkan Supply Works' });
+    await update('Suppliers', { ID: supplier_ID }, { name: 'Deccan Industrial Supplies' });
+    await update('Suppliers', { ID: harborSupplier }, { name: 'Konkan Fabrication House' });
+  }
   const date = hours => new Date(now - hours * 3_600_000).toISOString();
   const requisitions = [
     { ID: ID(), title: 'Packaging line maintenance kit', status: 'ORDERED', total: '300.00', organization: 'ASTER', supplier_ID },
@@ -15,7 +22,8 @@ module.exports = db => db.tx(async tx => {
     { ID: ID(), title: 'Maintenance kits for site B', status: 'DRAFT', total: '95.00', organization: 'HARBOR', supplier_ID: harborSupplier },
   ];
   await insert('Requisitions', requisitions.map(row => ({
-    ...row, currency: 'INR', requester: 'preview.requester', createdAt: date(96), modifiedAt: date(72),
+    ...row, currency: 'INR', requester: indianWorkspace ? (row.organization === 'ASTER' ? 'ananya.rao' : 'dev.patel') : 'preview.requester',
+    createdAt: date(96), modifiedAt: date(72),
   })));
   const parts = { organization: 'ASTER', position: 1 };
   const ordered = { organization: 'ASTER', supplier_ID, currency: 'INR', createdAt: date(48), modifiedAt: date(24) };
@@ -50,9 +58,9 @@ module.exports = db => db.tx(async tx => {
   });
   await insert('InvoiceLines', { ID: ID(), organization: 'ASTER', invoice_ID: invoice, orderLine_ID: orderLine, quantity: 3, unitPrice: '100.00' });
   await insert('AuditEvents', [
-    { ID: ID(), organization: 'ASTER', occurredAt: date(72), actor: 'preview.requester', event: 'REQUISITION_SUBMITTED', resource: requisitions[1].ID },
-    { ID: ID(), organization: 'ASTER', occurredAt: date(48), actor: 'preview.buyer', event: 'ORDER_ISSUED', resource: orders[0].ID },
-    { ID: ID(), organization: 'ASTER', occurredAt: date(24), actor: 'preview.receiving', event: 'RECEIPT_POSTED', resource: receipt },
-    { ID: ID(), organization: 'ASTER', occurredAt: date(20), actor: 'preview.ap', event: 'INVOICE_EXCEPTION', resource: invoice },
+    { ID: ID(), organization: 'ASTER', occurredAt: date(72), actor: indianWorkspace ? 'ananya.rao' : 'preview.requester', event: 'REQUISITION_SUBMITTED', resource: requisitions[1].ID },
+    { ID: ID(), organization: 'ASTER', occurredAt: date(48), actor: indianWorkspace ? 'kavya.nair' : 'preview.buyer', event: 'ORDER_ISSUED', resource: orders[0].ID },
+    { ID: ID(), organization: 'ASTER', occurredAt: date(24), actor: indianWorkspace ? 'rohan.kulkarni' : 'preview.receiving', event: 'RECEIPT_POSTED', resource: receipt },
+    { ID: ID(), organization: 'ASTER', occurredAt: date(20), actor: indianWorkspace ? 'meera.iyer' : 'preview.ap', event: 'INVOICE_EXCEPTION', resource: invoice },
   ]);
 });

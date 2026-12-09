@@ -10,7 +10,9 @@ const sections = {
   overview: ['Overview', 'Current purchasing activity and exceptions.'],
   requisitions: ['Requisitions', 'Prepare requests and track purchasing approvals.', 'Requisitions'],
   orders: ['Purchase orders', 'Track issued orders and deliveries.', 'PurchaseOrders'],
+  receipts: ['Goods receipts', 'Browse posted deliveries and quantities.', 'GoodsReceipts'],
   invoices: ['Invoices', 'Review three-way matches and resolve exceptions.', 'Invoices'],
+  suppliers: ['Suppliers', 'Browse the supplier master and reference codes.', 'Suppliers'],
   activity: ['Activity log', 'Review actions recorded for your organization.', 'AuditEvents'],
   analytics: ['Procurement analytics', 'Review current commitments and matching performance.'],
   notifications: ['Notifications', 'Review requisition decisions sent to your workspace account.'],
@@ -113,11 +115,23 @@ const tables = {
     ['Status', row => status(row.status)], ['Declared amount', row => escape(displayMoney(row.declaredTotal, row.currency)), 'numeric'],
     ['Updated', row => escape(date(row.modifiedAt)), 'date'],
   ],
+  receipts: [
+    ['Receipt', row => rowButton(row, row.reference)], ['Supplier', row => escape(supplier(row.supplier_ID))],
+    ['Posted', row => escape(date(row.createdAt)), 'date'],
+  ],
+  suppliers: [
+    ['Supplier', row => rowButton(row, row.name)], ['Code', row => escape(row.code)],
+    ['Status', row => escape(row.active ? 'Active' : 'Inactive')],
+  ],
   activity: [
     ['Activity', row => escape(row.event.toLowerCase().replaceAll('_', ' '))],
     ['Account', row => escape(row.actor)], ['Details', row => escape(row.detail || '—')],
     ['Date', row => escape(date(row.occurredAt)), 'date'],
   ],
+};
+const objectViews = {
+  requisitions: 'Requisition', orders: 'Purchase order', receipts: 'Goods receipt',
+  invoices: 'Supplier invoice', suppliers: 'Supplier',
 };
 
 function accountOptions(selected) {
@@ -161,23 +175,81 @@ function login() {
   });
 }
 
+async function credentialRequest(action, payload) {
+  const result = await fetch('/workbench/auth/' + action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), cache: 'no-store',
+  });
+  if (!result.ok) throw new Error((await result.json()).error.message);
+}
+
+function credentialLogin() {
+  nav.hidden = true;
+  document.querySelector('#sidebar-footer').hidden = true;
+  account.replaceChildren();
+  workspace.textContent = 'Procurement workspace';
+  content.replaceChildren(document.querySelector('#credentials-template').content.cloneNode(true));
+  content.setAttribute('aria-busy', 'false');
+  const form = content.querySelector('form');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      await credentialRequest('login', Object.fromEntries(new FormData(form)));
+      form.reset();
+      state.user = await api('session()');
+      syncObjectFromLocation();
+      message('');
+      await refresh();
+    } catch (error) {
+      message(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+async function signOut() {
+  try {
+    await credentialRequest('logout', {});
+    state.revision++;
+    Object.assign(state, { user: null, view: 'overview', object: null, rows: [], suppliers: [] });
+    state.lists.clear();
+    history.replaceState(null, '', location.pathname);
+    message('');
+    credentialLogin();
+  } catch (error) {
+    message(error.message, true);
+  }
+}
+
+function organizationName() {
+  return state.user.organizationName || organizations[state.user.organization] || state.user.organization;
+}
+
+function viewAvailable(view) {
+  if (view === 'analytics') return state.procurementAnalytics && ['Approver', 'Buyer', 'AccountsPayable', 'Auditor'].some(role);
+  if (view === 'activity') return ['Buyer', 'Auditor'].some(role);
+  if (view === 'notifications') return state.notificationCenter;
+  if (view === 'policy') return !state.publicPreview;
+  return Object.hasOwn(sections, view);
+}
+
 function renderShell() {
   nav.hidden = false;
   document.querySelector('#sidebar-footer').hidden = !!state.publicPreview;
-  workspace.textContent = organizations[state.user.organization] ?? state.user.organization;
+  workspace.textContent = organizationName();
   for (const button of nav.querySelectorAll('button')) {
-    if (button.dataset.view === 'analytics') {
-      button.hidden = !state.procurementAnalytics || !['Approver', 'Buyer', 'AccountsPayable', 'Auditor'].some(role);
-    }
-    if (button.dataset.view === 'notifications') button.hidden = !state.notificationCenter;
-    if (button.dataset.view === 'policy') button.hidden = !!state.publicPreview;
+    button.hidden = !viewAvailable(button.dataset.view);
     if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  account.innerHTML = `<span class="user-role">${escape(state.localDemo ? profiles[state.profile] : state.publicPreview ? 'Auditor' : state.user.username)}</span>
+  account.innerHTML = `<span class="user-role">${escape(state.localDemo ? profiles[state.profile] : state.publicPreview ? 'Auditor' : (state.user.displayName || state.user.username))}</span>
     ${state.publicPreview ? '<span class="preview-label">Read-only demo</span>' : ''}
-    ${state.localDemo ? '<button class="secondary" id="switch-account" type="button">Switch account</button>' : ''}`;
+    ${state.localDemo ? '<button class="secondary" id="switch-account" type="button">Switch account</button>' : ''}
+    ${state.signInRequired ? '<button class="secondary" id="sign-out" type="button">Sign out</button>' : ''}`;
   account.querySelector('#switch-account')?.addEventListener('click', openSwitcher);
+  account.querySelector('#sign-out')?.addEventListener('click', signOut);
 }
 
 function heading([title, description], action = '') {
@@ -194,14 +266,19 @@ async function refresh() {
   const view = state.view;
   const definition = sections[view];
   content.setAttribute('aria-busy', 'true');
+  if (state.object) {
+    await loadObject(view, state.object, current);
+    return;
+  }
   if (view === 'overview') {
     const panel = document.createElement('div');
     content.replaceChildren(panel);
     await mountOverview(panel, api, {
-      organization: organizations[state.user.organization] ?? state.user.organization,
+      organization: organizationName(),
       roles: state.user.roles,
       analytics: state.procurementAnalytics,
       navigate,
+      openObject,
     });
     if (current === state.revision) content.setAttribute('aria-busy', 'false');
     return;
@@ -212,7 +289,9 @@ async function refresh() {
     content.append(panel);
     renderNotifications(panel, api, async ID => {
       const row = await api(`Requisitions(${ID})`);
-      if (current === state.revision) await inspect('requisitions', row);
+      if (current !== state.revision) return;
+      if (state.signInRequired) await openObject('requisitions', ID);
+      else await inspect('requisitions', row);
     });
     content.setAttribute('aria-busy', 'false');
     return;
@@ -274,8 +353,8 @@ async function refresh() {
 
 function renderList(definition, view, total, criteria) {
   const columns = tables[view];
-  const create = view === 'requisitions' && role('Requester')
-    ? '<button class="primary" id="create-request" type="button">New requisition</button>' : '';
+  const canCreate = (view === 'requisitions' && role('Requester')) || (view === 'suppliers' && role('Buyer'));
+  const create = canCreate ? `<button class="primary" id="create-record" type="button">${view === 'suppliers' ? 'New supplier' : 'New requisition'}</button>` : '';
   const rows = state.rows.map(row => `<tr>${columns.map(([, render, className]) =>
     `<td class="${className ?? ''}">${render(row)}</td>`).join('')}</tr>`).join('');
   const resultLabel = total
@@ -307,10 +386,11 @@ function renderList(definition, view, total, criteria) {
     show({ ...criteria, skip: Math.max(0, criteria.skip - criteria.size) }));
   content.querySelector('#next-records').addEventListener('click', () =>
     show({ ...criteria, skip: criteria.skip + criteria.size }));
-  content.querySelector('#create-request')?.addEventListener('click', createRequisition);
+  content.querySelector('#create-record')?.addEventListener('click', view === 'suppliers' ? createSupplier : createRequisition);
   content.querySelectorAll('[data-record]').forEach(button => button.addEventListener('click', async () => {
     const row = state.rows.find(item => item.ID === button.dataset.record);
     if (!row) return;
+    if (state.signInRequired || state.publicPreview || ['receipts', 'suppliers'].includes(view)) return openObject(view, row.ID);
     button.disabled = true;
     try { await inspect(view, row); } catch (error) { message(error.message, true); }
     finally { button.disabled = false; }
@@ -354,6 +434,12 @@ function createRequisition() {
   bindDraftLines(bindAction(form => api('createRequisition', draftValues(form)), 'Draft saved.'));
 }
 
+function createSupplier() {
+  open('New supplier', `<form id="action-form"><label>Supplier code<input name="code" maxlength="30" required></label>
+    <label>Supplier name<input name="name" maxlength="100" required></label>${submit('Save supplier')}</form>`);
+  bindAction(form => api('createSupplier', Object.fromEntries(new FormData(form))), 'Supplier saved.');
+}
+
 function openSwitcher() {
   open('Switch demo account', `<form id="action-form"><label for="switch-profile">Demo account</label>
     <select id="switch-profile" name="profile">${accountOptions(state.profile)}</select>${submit('Switch')}</form>`);
@@ -369,13 +455,75 @@ function actionButton(action, label, style = 'primary') {
   return `<button class="${style}" data-action="${action}" type="button">${label}</button>`;
 }
 
-function actions(handlers) {
-  editorContent.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
+function actions(handlers, root = editorContent) {
+  root.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
     Promise.resolve().then(handlers[button.dataset.action]).catch(error => {
       dialog.close();
       message(error.message, true);
     });
   }));
+}
+
+function syncObjectFromLocation() {
+  const [view, ID] = location.hash.slice(1).split('/');
+  if (Object.hasOwn(objectViews, view) && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(ID ?? '') && viewAvailable(view)) {
+    state.view = view;
+    state.object = ID;
+  } else state.object = null;
+}
+
+async function openObject(view, ID) {
+  if (!Object.hasOwn(objectViews, view) || !viewAvailable(view)) return;
+  history.pushState(null, '', `#${view}/${ID}`);
+  closeObjectDialog();
+  syncObjectFromLocation();
+  await refresh();
+}
+
+function closeObjectDialog() {
+  if (dialog.open) dialog.close();
+}
+
+async function loadObject(view, id, revision) {
+  content.innerHTML = '<p class="quiet">Loading record…</p>';
+  try {
+    const [record, directory] = await Promise.all([
+      api(`${sections[view][2]}(${id})`),
+      api(query('Suppliers', { $orderby: 'name', $top: 100 })),
+    ]);
+    if (revision !== state.revision) return;
+    state.suppliers = directory.value;
+    await inspect(view, record, true);
+  } catch {
+    if (revision !== state.revision) return;
+    content.innerHTML = `<div class="panel empty"><h1>Record unavailable</h1><p>The record is outside this workspace or could not be loaded.</p>
+      <button class="secondary" id="object-back" type="button">Back to list</button></div>`;
+    content.querySelector('#object-back').addEventListener('click', () => navigate(view));
+  } finally {
+    if (revision === state.revision) content.setAttribute('aria-busy', 'false');
+  }
+}
+
+function objectPanel(view, row, title, body) {
+  content.innerHTML = `<article class="object-page">
+    <button class="text-button" id="object-back" type="button">← ${escape(sections[view][0])}</button>
+    <header><p class="eyebrow">${objectViews[view]}</p><h1 tabindex="-1">${escape(title)}</h1>
+      <p class="quiet object-key">Record ID ${escape(row.ID)}</p></header>
+    <section class="panel object-body" aria-label="Record details">${body}</section>
+    </article>`;
+  content.querySelector('#object-back').addEventListener('click', () => navigate(view));
+  const label = content.querySelector('h1');
+  label.focus();
+  void settleIn(label);
+  return content;
+}
+
+function lineTable(caption, headers, rows) {
+  if (!rows.length) return '';
+  return `<div class="scroll-table" tabindex="0" aria-label="${escape(caption)}"><table class="object-lines">
+    <caption>${escape(caption)}</caption><thead><tr>${headers.map(header => `<th scope="col">${escape(header)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(row => `<tr>${row.map(value => `<td>${escape(value)}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table></div>`;
 }
 
 function confirmAction(title, text, verb, request, success, needsReason = false, style = 'primary') {
@@ -389,23 +537,54 @@ function key(row, name) {
   return { [name]: row.ID, expectedVersion: row.version };
 }
 
-async function inspect(view, row) {
+async function inspect(view, row, dedicated = false) {
+  const revision = state.revision;
+  const show = (title, body) => {
+    if (revision !== state.revision) return document.createElement('div');
+    if (dedicated) return objectPanel(view, row, title, body);
+    open(title, body);
+    return editorContent;
+  };
+  if (view === 'suppliers') {
+    show(row.name, details([['Supplier code', row.code], ['Organization', organizationName()], ['Status', row.active ? 'Active' : 'Inactive']]));
+    return;
+  }
+  if (view === 'receipts') {
+    const [lines, orders] = await Promise.all([
+      api(query('GoodsReceiptLines', { $filter: `receipt_ID eq ${row.ID}` })),
+      api(query('PurchaseOrderLines', { $filter: `purchaseOrder_ID eq ${row.purchaseOrder_ID}` })),
+    ]);
+    const materials = new Map(orders.value.map(line => [line.ID, line.description]));
+    const root = show(row.reference, details([['Supplier', supplier(row.supplier_ID)], ['Posted', date(row.createdAt)]]) +
+      lineTable('Received items', ['Item', 'Quantity'], lines.value.map(line => [materials.get(line.orderLine_ID), line.quantity])) +
+      '<button class="secondary" id="linked-order" type="button">View purchase order</button>');
+    root.querySelector('#linked-order')?.addEventListener('click', () => openObject('orders', row.purchaseOrder_ID));
+    return;
+  }
   if (view === 'requisitions') {
-    const requisitionLines = (await api(query('RequisitionLines', { $filter: `requisition_ID eq ${row.ID}`, $orderby: 'position' }))).value;
+    const [items, related] = await Promise.all([
+      api(query('RequisitionLines', { $filter: `requisition_ID eq ${row.ID}`, $orderby: 'position' })),
+      dedicated && row.status === 'ORDERED' ? api(query('PurchaseOrders', { $filter: `requisition_ID eq ${row.ID}`, $top: 1 })) : null,
+    ]);
+    const requisitionLines = items.value;
+    const linkedOrder = related?.value[0];
     const mayDecide = role('Approver') && row.status === 'SUBMITTED' && row.requester !== state.user.username;
     const mayRevise = state.revisionWorkflow && role('Requester') && row.requester === state.user.username &&
       (row.status === 'REJECTED' || row.status === 'DRAFT');
-    open(row.title, `<div class="pill-list">${status(row.status)}</div>` +
+    const root = show(row.title, `<div class="pill-list">${status(row.status)}</div>` +
       details([['Supplier', supplier(row.supplier_ID)], ['Requester', row.requester], ['Amount', displayMoney(row.total, row.currency)], ['Decision', row.decisionReason]]) +
       (row.description ? `<p>${escape(row.description)}</p>` : '') +
-      `<ul>${requisitionLines.map(line => `<li>${escape(line.description)} · ${line.quantity} × ${escape(displayMoney(line.unitPrice, row.currency))}</li>`).join('')}</ul>
+      lineTable('Requisition items', ['Position', 'Item', 'Quantity', 'Unit price'], requisitionLines.map(line =>
+        [line.position, line.description, line.quantity, displayMoney(line.unitPrice, row.currency)])) + `
       <div class="form-actions">
+        ${linkedOrder ? actionButton('viewOrder', 'View purchase order', 'secondary') : ''}
         ${mayRevise ? actionButton('revise', 'Revise requisition', 'secondary') : ''}
         ${role('Requester') && row.status === 'DRAFT' && row.requester === state.user.username ? actionButton('submit', 'Submit requisition') : ''}
         ${mayDecide ? actionButton('reject', 'Reject', 'danger') + actionButton('approve', 'Approve') : ''}
         ${role('Buyer') && row.status === 'APPROVED' ? actionButton('issue', 'Issue purchase order') : ''}
       </div>`);
     actions({
+      viewOrder: () => openObject('orders', linkedOrder.ID),
       revise: () => {
         open('Revise requisition', draftForm(state.suppliers.filter(item => item.active), row, requisitionLines));
         bindDraftLines(bindAction(form => api('reviseRequisition', {
@@ -420,16 +599,18 @@ async function inspect(view, row) {
         reason => api('decideRequisition', { ...key(row, 'requisitionID'), approve: false, reason }), 'Requisition rejected.', true, 'danger'),
       issue: () => confirmAction('Issue purchase order', 'Create the purchase order from the approved requisition.', 'Issue purchase order',
         () => api('issueOrder', key(row, 'requisitionID')), 'Purchase order issued.'),
-    });
+    }, root);
     return;
   }
 
   if (view === 'orders') {
-    const [orderLines, progress, invoices, allocated] = await Promise.all([
+    const [orderLines, progress, invoices, allocated, receipts] = await Promise.all([
       api(query('PurchaseOrderLines', { $filter: `purchaseOrder_ID eq ${row.ID}`, $orderby: 'position' })),
       api(`receiptProgress(orderID=${row.ID})`),
       api(query('Invoices', { $filter: `purchaseOrder_ID eq ${row.ID}`, $orderby: 'reference asc' })),
       state.partialInvoicing ? api(`invoiceProgress(orderID=${row.ID})`) : { value: [] },
+      dedicated ? api(query('GoodsReceipts', { $filter: `purchaseOrder_ID eq ${row.ID}`, $orderby: 'createdAt desc', $top: 10 }))
+        : { value: [] },
     ]);
     const received = new Map(progress.value.map(line => [line.orderLine, line.received]));
     const matched = new Map(allocated.value.map(line => [line.orderLine, line.matched]));
@@ -438,15 +619,23 @@ async function inspect(view, row) {
         Math.max(0, Math.min(line.quantity, received.get(line.ID) ?? 0) - (matched.get(line.ID) ?? 0))]))
       : undefined;
     const referenceList = invoices.value.slice(0, 5).map(invoice => invoice.reference).join(', ');
-    open(row.title, `<div class="pill-list">${status(row.status)}</div>` + details([
+    const root = show(row.title, `<div class="pill-list">${status(row.status)}</div>` + details([
       ['Supplier', supplier(row.supplier_ID)], ['Amount', displayMoney(row.total, row.currency)],
       ['Invoices', referenceList ? referenceList + (invoices.value.length > 5 ? ' …' : '') : undefined],
-    ]) + `<ul>${orderLines.value.map(line => `<li>${escape(line.description)} · ${received.get(line.ID) ?? 0} of ${line.quantity} received${state.partialInvoicing ? ` · ${matched.get(line.ID) ?? 0} invoiced and matched` : ''}</li>`).join('')}</ul>
+    ]) + (dedicated ? lineTable('Purchase order items', ['Item', 'Ordered', 'Received', 'Matched'], orderLines.value.map(line =>
+      [line.description, line.quantity, received.get(line.ID) ?? 0, matched.get(line.ID) ?? 0])) :
+      `<ul>${orderLines.value.map(line => `<li>${escape(line.description)} · ${received.get(line.ID) ?? 0} of ${line.quantity} received${state.partialInvoicing ? ` · ${matched.get(line.ID) ?? 0} invoiced and matched` : ''}</li>`).join('')}</ul>`) +
+      (dedicated ? `<div class="related-records">
+        ${receipts.value.map(record => `<button class="secondary" data-receipt="${escape(record.ID)}" type="button">${escape(record.reference)}</button>`).join('')}
+        ${invoices.value.slice(0, 10).map(record => `<button class="secondary" data-invoice="${escape(record.ID)}" type="button">${escape(record.reference)}</button>`).join('')}
+      </div>` : '') + `
       <div class="form-actions">
         ${role('Receiver') && ['OPEN', 'PART_RECEIVED'].includes(row.status) ? actionButton('receipt', 'Record receipt') : ''}
         ${role('AccountsPayable') && row.status !== 'CLOSED' && (state.partialInvoicing || !invoices.value.length) ? actionButton('invoice', 'Register invoice') : ''}
         ${state.partialInvoicing && role('Buyer') && row.status === 'RECEIVED' ? actionButton('close', 'Close order') : ''}
       </div>`);
+    root.querySelectorAll('[data-receipt]').forEach(button => button.addEventListener('click', () => openObject('receipts', button.dataset.receipt)));
+    root.querySelectorAll('[data-invoice]').forEach(button => button.addEventListener('click', () => openObject('invoices', button.dataset.invoice)));
     actions({
       receipt: () => {
         open('Record goods receipt', receiptForm(orderLines.value, received));
@@ -461,15 +650,24 @@ async function inspect(view, row) {
       },
       close: () => confirmAction('Close purchase order', 'Close an order after all ordered quantities are received and matched.',
         'Close order', () => api('closeOrder', key(row, 'orderID')), 'Purchase order closed.'),
-    });
+    }, root);
     return;
   }
 
-  open(`Invoice ${row.reference}`, `<div class="pill-list">${status(row.status)}</div>` + details([
+  const [billedItems, invoiceOrderItems] = dedicated ? await Promise.all([
+    api(query('InvoiceLines', { $filter: `invoice_ID eq ${row.ID}` })),
+    api(query('PurchaseOrderLines', { $filter: `purchaseOrder_ID eq ${row.purchaseOrder_ID}` })),
+  ]) : [{ value: [] }, { value: [] }];
+  const descriptions = new Map(invoiceOrderItems.value.map(line => [line.ID, line.description]));
+  const root = show(`Invoice ${row.reference}`, `<div class="pill-list">${status(row.status)}</div>` + details([
     ['Supplier', supplier(row.supplier_ID)], ['Declared total', displayMoney(row.declaredTotal, row.currency)], ['Reference', row.reference],
-  ]) + `<ul>${JSON.parse(row.exceptions || '[]').map(issue => `<li>${escape(issue)}</li>`).join('')}</ul>
-    <div class="form-actions">${row.status === 'EXCEPTION' && role('AccountsPayable') ? actionButton('reconcile', 'Review exception') : ''}</div>`);
+  ]) + lineTable('Invoice items', ['Item', 'Quantity', 'Unit price'], billedItems.value.map(line =>
+    [descriptions.get(line.orderLine_ID) ?? '—', line.quantity, displayMoney(line.unitPrice, row.currency)])) +
+    `<ul>${JSON.parse(row.exceptions || '[]').map(issue => `<li>${escape(issue)}</li>`).join('')}</ul>
+    <div class="form-actions">${dedicated ? actionButton('order', 'View purchase order', 'secondary') : ''}
+    ${row.status === 'EXCEPTION' && role('AccountsPayable') ? actionButton('reconcile', 'Review exception') : ''}</div>`);
   actions({
+    order: () => openObject('orders', row.purchaseOrder_ID),
     reconcile: async () => {
       const [order, ordered, billed] = await Promise.all([
         api(`PurchaseOrders(${row.purchaseOrder_ID})`),
@@ -480,7 +678,7 @@ async function inspect(view, row) {
       bindAction(form => invoiceAction('reconcileInvoice', form, key(row, 'invoiceID')),
         result => result.status === 'MATCHED' ? 'Invoice reconciled.' : 'Review saved. Exceptions remain.');
     },
-  });
+  }, root);
 }
 
 function invoiceAction(name, form, keys) {
@@ -511,8 +709,10 @@ async function policySearch(event) {
 }
 
 async function navigate(view, filters) {
-  if (!view || (view === state.view && !filters)) return;
+  if (!viewAvailable(view) || (view === state.view && !filters && !state.object)) return;
   if (filters) state.lists.set(view, { ...defaultList(), ...filters });
+  if (state.object) history.replaceState(null, '', location.pathname);
+  state.object = null;
   state.view = view;
   message('');
   await refresh();
@@ -520,6 +720,11 @@ async function navigate(view, filters) {
 }
 
 nav.addEventListener('click', event => void navigate(event.target.closest('[data-view]')?.dataset.view));
+window.addEventListener('hashchange', () => {
+  if (!state.user) return;
+  syncObjectFromLocation();
+  void refresh();
+});
 
 async function initialize() {
   try {
@@ -528,11 +733,22 @@ async function initialize() {
     const configuration = await response.json();
     state.localDemo = configuration.localDemo;
     state.publicPreview = configuration.publicPreview === true;
+    state.signInRequired = configuration.signInRequired === true;
+    document.body.classList.toggle('workspace-mode', state.signInRequired);
     state.revisionWorkflow = configuration.revisionWorkflow === true;
     state.partialInvoicing = configuration.partialInvoicing === true;
     state.procurementAnalytics = configuration.procurementAnalytics === true;
     state.notificationCenter = configuration.notificationCenter === true;
     if (state.localDemo) login();
+    else if (state.signInRequired) {
+      try {
+        state.user = await api('session()');
+        syncObjectFromLocation();
+        await refresh();
+      } catch {
+        credentialLogin();
+      }
+    }
     else {
       state.user = await api('session()');
       await refresh();

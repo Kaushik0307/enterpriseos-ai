@@ -17,7 +17,9 @@
       <button data-view="overview"><span aria-hidden="true">◫</span>Overview</button>
       <button data-view="requisitions"><span aria-hidden="true">▤</span>Requisitions</button>
       <button data-view="orders"><span aria-hidden="true">▱</span>Purchase orders</button>
+      <button data-view="receipts" hidden><span aria-hidden="true">↳</span>Goods receipts</button>
       <button data-view="invoices"><span aria-hidden="true">◧</span>Invoices</button>
+      <button data-view="suppliers" hidden><span aria-hidden="true">◈</span>Suppliers</button>
       <button data-view="analytics" hidden><span aria-hidden="true">◩</span>Analytics</button>
       <button data-view="notifications" hidden><span aria-hidden="true">○</span>Notifications</button>
       <button data-view="activity"><span aria-hidden="true">≡</span>Activity log</button>
@@ -63,6 +65,23 @@
           <button class="primary" type="submit">Open workspace</button>
         </form>
         <p class="quiet entry-note">The local demo uses synthetic records.</p>
+      </div>
+    </section>
+  </template>
+  <template id="credentials-template">
+    <section class="entry-grid">
+      <div class="entry-story"><p class="eyebrow">EnterpriseOS AI</p><h1>Your purchasing<br>workspace.</h1>
+        <p>Sign in to see the records and actions available to your role.</p>
+        <ol class="match-map" aria-label="Purchasing lifecycle">
+          <li><span>01</span> Request and approve</li><li><span>02</span> Order and receive</li><li><span>03</span> Match the invoice</li>
+        </ol>
+      </div>
+      <div class="entry-form"><h2>Sign in</h2>
+        <form id="credential-form">
+          <label>Username<input name="username" autocomplete="username" maxlength="64" required></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+          <button class="primary" type="submit">Sign in</button>
+        </form>
       </div>
     </section>
   </template>
