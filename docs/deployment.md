@@ -25,6 +25,8 @@ Use the versioned [database rollout](m5/DATABASE_ROLLOUT.md) for new and legacy 
 
 ## Hosted configuration
 
+For self-service email registration on Render with Supabase PostgreSQL and Auth, follow the [permanent accounts runbook](PERSISTENT_ACCOUNTS.md).
+
 The repository includes a production-profile container build and an XSUAA roles/attributes descriptor. Hosted deployment requires a bound PostgreSQL instance, an entitled SAP identity arrangement and a trusted same-origin application gateway that forwards the validated user token. Use a dedicated operator for schema changes, runtime access limited to the app database, HTTPS, gateway rate limits and the exact `ENTERPRISEOS_PUBLIC_ORIGIN`. A bearer token must map to one organization and an authorized scope. For approvers, provision the appropriate currency and limit attribute pair.
 
 1. Build the container or CAP deployment package from the approved commit. Keep the runtime independently reproducible.

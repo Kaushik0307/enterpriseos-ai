@@ -1,0 +1,195 @@
+const { randomBytes, createHash } = require('node:crypto');
+const express = require('express');
+const cds = require('@sap/cds');
+const { uuid } = require('./managed-email.cjs');
+
+const prefix = 'enterpriseos_identity.';
+const ownerRoles = 'Requester,Approver,Buyer,Receiver,AccountsPayable,Auditor';
+const cookieName = '__Host-enterpriseos';
+const sessionTime = 60 * 60_000;
+const captured = new WeakMap();
+const sessions = prefix + 'sessions';
+const members = prefix + 'members';
+const invites = prefix + 'invites';
+const guardToken = /^[A-Za-z0-9_-]{43}$/;
+const organizationCode = /^ORG_[A-F0-9]{16}$/;
+const hash = token => createHash('sha256').update(token).digest('hex');
+const token = () => randomBytes(32).toString('base64url');
+const cleanEmail = value => {
+  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+};
+
+function capture(request) {
+  const cookie = request.get('Cookie')?.split(';').map(part => part.trim())
+    .find(part => part.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
+  if (cookie && guardToken.test(cookie)) captured.set(request, hash(cookie));
+  delete request.headers.cookie;
+}
+
+async function active(request) {
+  const session = captured.get(request);
+  if (!session) return null;
+  const [member] = await cds.db.run(
+    `SELECT m.subject, m.organization, m.display_name, m.roles, m.owner
+     FROM ${sessions} s JOIN ${members} m USING(subject, organization)
+     WHERE s.token_hash=$1 AND s.expires_at>CURRENT_TIMESTAMP`, [session]);
+  return member ?? null;
+}
+
+function error(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+function mount(app, { origin, provider, secure = true }) {
+  const window = 60_000;
+  const limits = new Map();
+  const opts = { httpOnly: true, secure, sameSite: 'strict', path: '/' };
+  function rateLimit(kind, email) {
+    const now = Date.now();
+    for (const [key, value] of limits) if (value.until <= now) limits.delete(key);
+    const keys = [kind + ':' + email, kind + ':all'];
+    const entries = keys.map(key => limits.get(key) ?? { count: 0, until: now + window });
+    const thresholds = kind === 'send' ? [2, 30] : [6, 120];
+    if (entries.some((value, index) => value.count >= thresholds[index])) throw error(429, 'Please wait before trying again.');
+    entries.forEach((value, index) => limits.set(keys[index], { ...value, count: value.count + 1 }));
+  }
+  const parser = express.json({ limit: '2kb' });
+
+  function post(path, handler) {
+    app.post('/workbench/auth/' + path, (req, res, next) => {
+      res.set('Cache-Control', 'no-store');
+      if (req.get('Origin') !== origin) return res.status(403).json({ error: { message: 'A same-origin request is required.' } });
+      next();
+    }, parser, async (req, res) => {
+      try { await handler(req, res); } catch (failure) {
+        const status = [400, 401, 403, 404, 409, 429].includes(failure.status) ? failure.status : 503;
+        if (status === 503) cds.log('identity').warn('Managed workspace request failed', { code: failure.code ?? failure.name });
+        res.status(status).json({ error: { message: status === 503 ? 'Sign-in or workspace access is temporarily unavailable.' : failure.message } });
+      }
+    });
+  }
+
+  async function member(request, requireOwner = false) {
+    const account = await active(request);
+    if (!account) throw error(401, 'Sign in to continue.');
+    if (requireOwner && !account.owner) throw error(403, 'Only the workspace owner can invite an approver.');
+    return account;
+  }
+
+  post('request-code', async (req, res) => {
+    const email = cleanEmail(req.body?.email);
+    if (!email) throw error(400, 'Enter a valid email address.');
+    rateLimit('send', email);
+    if (!(await provider.send(email))) throw error(429, 'Please wait before requesting another email code.');
+    res.status(202).end();
+  });
+
+  post('verify-code', async (req, res) => {
+    const email = cleanEmail(req.body?.email);
+    const code = req.body?.code;
+    const invite = typeof req.body?.invite === 'string' ? req.body.invite.trim() : req.body?.invite;
+    if (!email || typeof code !== 'string' || !/^\d{6,10}$/.test(code) || (invite != null && invite !== '' &&
+        (typeof invite !== 'string' || !guardToken.test(invite)))) {
+      throw error(400, 'Enter your email code and a valid invitation if you received one.');
+    }
+    rateLimit('verify', email);
+    const identity = await provider.verify(email, code);
+    if (!identity || identity.email !== email || !uuid.test(identity.subject)) throw error(401, 'The email code is incorrect or expired.');
+    const subject = identity.subject.toLowerCase();
+    const label = email;
+    const verifier = token();
+    await cds.db.tx(async tx => {
+      await tx.run('SELECT pg_advisory_xact_lock(hashtextextended($1, 3724))', [subject]);
+      let organization;
+      if (invite) {
+        const [redeemed] = await tx.run(
+          `WITH redeemed AS (
+             DELETE FROM ${invites} WHERE token_hash=$1 AND recipient_hash=$2 AND expires_at>CURRENT_TIMESTAMP RETURNING organization
+           ) SELECT organization FROM redeemed`,
+          [hash(invite), hash(email)]);
+        if (!redeemed) throw error(409, 'This invitation is unavailable for your email address.');
+        organization = redeemed.organization;
+        await tx.run(
+          `INSERT INTO ${members} (subject,organization,display_name,roles) VALUES ($1,$2,$3,'Approver')
+           ON CONFLICT (subject,organization) DO NOTHING`, [subject, organization, label]);
+      } else {
+        const [existing] = await tx.run(
+          `SELECT organization FROM ${members} WHERE subject=$1 ORDER BY owner DESC,organization LIMIT 1`, [subject]);
+        organization = existing?.organization;
+        if (!organization) {
+          organization = 'ORG_' + randomBytes(8).toString('hex').toUpperCase();
+          await tx.run(cds.ql.INSERT.into('enterpriseos.Organizations').entries({ code: organization, name: 'My procurement workspace' }));
+          await tx.run(
+            `INSERT INTO ${members} (subject,organization,display_name,roles,owner) VALUES ($1,$2,$3,$4,TRUE)`,
+            [subject, organization, label, ownerRoles]);
+        }
+      }
+      if (captured.has(req)) await tx.run(`DELETE FROM ${sessions} WHERE token_hash=$1`, [captured.get(req)]);
+      await tx.run(`DELETE FROM ${sessions} WHERE expires_at<=CURRENT_TIMESTAMP`);
+      await tx.run(
+        `INSERT INTO ${sessions} (token_hash,subject,organization,expires_at) VALUES ($1,$2,$3,$4)`,
+        [hash(verifier), subject, organization, new Date(Date.now() + sessionTime).toISOString()]);
+    });
+    res.cookie(cookieName, verifier, { ...opts, maxAge: sessionTime }).status(204).end();
+  });
+
+  post('logout', async (req, res) => {
+    if (captured.has(req)) await cds.db.run(`DELETE FROM ${sessions} WHERE token_hash=$1`, [captured.get(req)]);
+    res.clearCookie(cookieName, opts).status(204).end();
+  });
+
+  app.get('/workbench/auth/workspaces', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const account = await active(req);
+    if (!account) return res.status(401).json({ error: { message: 'Sign in to continue.' } });
+    const workspaces = await cds.db.run(
+      `SELECT m.organization AS code, o.name, m.owner FROM ${members} m
+       JOIN enterpriseos_Organizations o ON o.code=m.organization WHERE m.subject=$1 ORDER BY m.owner DESC,o.name,m.organization`,
+      [account.subject]);
+    return res.json({ current: account.organization, workspaces });
+  });
+
+  post('workspace', async (req, res) => {
+    const account = await member(req);
+    const organization = req.body?.organization;
+    if (typeof organization !== 'string' || !organizationCode.test(organization)) throw error(400, 'Choose an available workspace.');
+    const rows = await cds.db.run(
+      `WITH switched AS (
+         UPDATE ${sessions} SET organization=$1 WHERE token_hash=$2 AND expires_at>CURRENT_TIMESTAMP AND subject=$3
+         AND EXISTS(SELECT 1 FROM ${members} WHERE subject=$3 AND organization=$1) RETURNING organization
+       ) SELECT organization FROM switched`,
+      [organization, captured.get(req), account.subject]);
+    if (!rows.length) throw error(404, 'Workspace is unavailable.');
+    res.status(204).end();
+  });
+
+  post('invite-approver', async (req, res) => {
+    const account = await member(req, true);
+    const email = cleanEmail(req.body?.email);
+    if (!email || email === account.display_name.toLowerCase()) throw error(400, 'Enter your approver’s email address.');
+    const invitation = token();
+    await cds.db.tx(async tx => {
+      await tx.run('SELECT pg_advisory_xact_lock(hashtextextended($1, 3725))', [account.organization]);
+      await tx.run(`DELETE FROM ${invites} WHERE organization=$1 AND expires_at<=CURRENT_TIMESTAMP`, [account.organization]);
+      const [count] = await tx.run(`SELECT count(*)::int AS count FROM ${invites} WHERE organization=$1`, [account.organization]);
+      if (count.count >= 10) throw error(409, 'Ten invitations are already open. Wait for one to be used or expire.');
+      await tx.run(
+        `INSERT INTO ${invites} (token_hash,recipient_hash,organization,created_by,expires_at) VALUES ($1,$2,$3,$4,$5)`,
+        [hash(invitation), hash(email), account.organization, account.subject, new Date(Date.now() + 86_400_000).toISOString()]);
+    });
+    res.status(201).json({ invitation });
+  });
+}
+
+async function authenticate(req, res, next) {
+  const account = await active(req);
+  if (!account) return res.status(401).json({ error: { message: 'Sign in to continue.' } });
+  cds.context.user = new cds.User({
+    id: account.subject, roles: account.roles.split(','),
+    attr: { organization: account.organization, displayName: account.display_name, approvalCurrency: 'INR', approvalLimit: '250000.00' },
+  });
+  next();
+}
+
+module.exports = { mount, capture, authenticate };

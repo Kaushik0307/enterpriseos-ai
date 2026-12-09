@@ -53,3 +53,5 @@ npm.cmd run test:browser
 Use `$env:ENTERPRISEOS_BROWSER_CHANNEL='msedge'` to use installed Edge instead of downloading Playwright Chromium. Set `$env:ENTERPRISEOS_TEST_FIORI='1'` to include the live-CDN Fiori browser scenario. If the managed terminal blocks loopback HTTP, use an approved local execution context. The test server receives its own port and in-memory database.
 
 For PostgreSQL and the hosted release prerequisites, see [Deployment](docs/deployment.md). [Requirements](docs/requirements.md), [architecture](docs/architecture.md) and [progress](docs/status.md) describe current coverage. The CDS-generated [OData metadata](http://127.0.0.1:4004/odata/v4/procurement/$metadata) requires a local demo identity.
+
+[Permanent workspace accounts](docs/PERSISTENT_ACCOUNTS.md) covers email verification, private workspaces, and the remaining hosted release steps. The public link above opens the practice workspace.

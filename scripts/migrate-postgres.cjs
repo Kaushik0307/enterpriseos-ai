@@ -6,8 +6,13 @@ const dir = join(__dirname, '..', 'db', 'migrations', 'postgres');
 const migrations = [
   '001-baseline.sql', '002-foreign-keys.sql', '003-write-durability.sql', '004-partial-invoicing.sql',
   '005-notification-queue.sql',
+  '006-member-workspaces.sql',
 ];
 const historyTable = 'enterpriseos_schema_history';
+const historyTableDDL = `CREATE TABLE IF NOT EXISTS ${historyTable} (
+  version INTEGER PRIMARY KEY, filename TEXT NOT NULL, checksum VARCHAR(64) NOT NULL,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`;
 const normalize = value => value.toLowerCase().replace(/\s+/g, '').replaceAll('"', '').replace(/;$/, '');
 const canonicalType = type => normalize(type.replace(/^varchar/i, 'character varying')
   .replace(/^decimal/i, 'numeric').replace(/^timestamp$/i, 'timestamp without time zone'));
@@ -107,10 +112,7 @@ async function migratePostgres(db, { fixtures = false } = {}) {
     await tx.run("SET LOCAL lock_timeout='8s'");
     await tx.run("SET LOCAL statement_timeout='45s'");
     await tx.run('SELECT pg_advisory_xact_lock(7940202418501)');
-    await tx.run(`CREATE TABLE IF NOT EXISTS ${historyTable} (
-      version INTEGER PRIMARY KEY, filename TEXT NOT NULL, checksum VARCHAR(64) NOT NULL,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`);
+    await tx.run(historyTableDDL);
     const history = await tx.run(`SELECT version, filename, checksum FROM ${historyTable} ORDER BY version`);
     for (const [index, recorded] of history.entries()) {
       const expected = plan[index];
@@ -133,4 +135,4 @@ async function migratePostgres(db, { fixtures = false } = {}) {
   });
 }
 
-module.exports = { migratePostgres, readMigration };
+module.exports = { migratePostgres, readMigration, migrations, historyTableDDL };

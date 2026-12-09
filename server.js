@@ -7,6 +7,7 @@ const { assertHostedIdentity } = require('./srv/hosted-identity.cjs');
 const previewApps = new WeakSet();
 const practiceApps = new WeakSet();
 const workspaceApps = new WeakMap();
+const persistentApps = new WeakMap();
 async function startSyntheticDatabase(app, options, auth) {
   const { databaseFile, ...serverOptions } = options ?? {};
   const directory = databaseFile ? null : mkdtempSync(path.join(tmpdir(), 'enterpriseos-synthetic-'));
@@ -50,12 +51,14 @@ cds.on('bootstrap', app => {
   const publicPreview = previewApps.has(app);
   const practice = practiceApps.has(app) && require('./srv/practice-session.cjs');
   const accounts = workspaceApps.get(app);
+  const durable = persistentApps.get(app);
   const localIdentity = cds.env.requires.auth.kind === 'mocked';
   const loopbacks = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
   const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 
   app.use((request, response, next) => {
     if (practice) practice.captureCookie(request);
+    if (durable) require('./srv/persistent-session.cjs').capture(request);
     response.set('X-Content-Type-Options', 'nosniff');
     response.set('X-Frame-Options', 'DENY');
     response.set('Referrer-Policy', 'no-referrer');
@@ -70,11 +73,11 @@ cds.on('bootstrap', app => {
     if (request.path.startsWith('/odata/')) {
       response.set('Cache-Control', 'no-store');
       const origin = request.get('Origin');
-      const allowedOrigin = process.env.ENTERPRISEOS_PUBLIC_ORIGIN || (practice && process.env.RENDER_EXTERNAL_URL);
+      const allowedOrigin = durable?.origin || process.env.ENTERPRISEOS_PUBLIC_ORIGIN || (practice && process.env.RENDER_EXTERNAL_URL);
       const sameOrigin = allowedOrigin
         ? origin === allowedOrigin
         : origin === `http://${request.headers.host}` || origin === `https://${request.headers.host}`;
-      if ((accounts || origin) && !['GET', 'HEAD', 'OPTIONS'].includes(request.method) && !sameOrigin) {
+      if ((accounts || durable || origin) && !['GET', 'HEAD', 'OPTIONS'].includes(request.method) && !sameOrigin) {
         return response.status(403).json({ error: { message: 'Cross-origin actions are not permitted.' } });
       }
     }
@@ -82,14 +85,15 @@ cds.on('bootstrap', app => {
   });
 
   if (accounts) require('./srv/local-session.cjs').mountSessions(app, accounts);
+  if (durable) require('./srv/persistent-session.cjs').mount(app, durable);
   if (practice) practice.mount(app);
 
   app.get('/workbench/config', (request, response) => {
     response.set('Cache-Control', 'no-store').json({
       localDemo: localIdentity, revisionWorkflow: true, partialInvoicing: true, procurementAnalytics: true,
-      notificationCenter: !!accounts || !!(practice && practice.current(request)) || (!publicPreview && process.env.ENTERPRISEOS_NOTIFICATION_WORKER === '1'),
+      notificationCenter: !!(accounts || durable) || !!(practice && practice.current(request)) || (!publicPreview && process.env.ENTERPRISEOS_NOTIFICATION_WORKER === '1'),
       publicPreview, practiceEnabled: !!practice, practiceRole: practice ? practice.current(request)?.role ?? null : null,
-      signInRequired: !!accounts,
+      signInRequired: !!(accounts || durable), emailCodeAccess: !!durable,
     });
   });
   app.get('/workbench/assets/anime.esm.min.js', (_request, response) => {
@@ -136,6 +140,36 @@ module.exports.signedInWorkspace = async (accounts, options) => {
   app.listen = port => listen(port, '127.0.0.1');
   workspaceApps.set(app, accounts);
   const server = await startSyntheticDatabase(app, options, { kind: 'local-session', impl: 'srv/local-session-auth.cjs' });
+  const { startNotificationWorker } = require('./dist/srv/notifications');
+  server.once('close', startNotificationWorker(cds.db));
+  return server;
+};
+
+module.exports.persistentWorkspace = async ({ origin, provider, localTest = false, port }) => {
+  const address = new URL(origin);
+  if (address.origin !== origin || address.username || address.password ||
+      (address.protocol !== 'https:' && (!localTest || address.hostname !== '127.0.0.1' || process.env.NODE_ENV === 'production'))) {
+    throw new Error('Configure the exact HTTPS workspace origin.');
+  }
+  if (cds.env.requires.db?.kind !== 'postgres') throw new Error('The durable workspace requires PostgreSQL.');
+  const app = express();
+  persistentApps.set(app, { origin, provider, secure: address.protocol === 'https:' });
+  cds.env.requires.auth = { kind: 'persistent-identity', impl: 'srv/persistent-auth.cjs' };
+  cds.once('served', async () => {
+    await cds.db.run('SELECT subject FROM enterpriseos_identity.members LIMIT 1');
+    await cds.db.run('SELECT token_hash FROM enterpriseos_identity.sessions LIMIT 1');
+    await cds.db.run('SELECT token_hash FROM enterpriseos_identity.invites LIMIT 1');
+    if (!localTest) {
+      const [{ active_role }] = await cds.db.run('SELECT current_user AS active_role');
+      if (active_role !== 'enterpriseos_runtime') throw new Error('Use the restricted EnterpriseOS PostgreSQL runtime role.');
+      const exposed = await cds.db.run(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        CROSS JOIN pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role') AND c.relkind IN ('r','v','p','m')
+        AND (n.nspname='enterpriseos_identity' OR (n.nspname='public' AND c.relname ~ '^(enterpriseos_|procurementservice_|cds_outbox_)'))
+        AND has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') LIMIT 1`);
+      if (exposed.length) throw new Error('Remove Data API role access to EnterpriseOS PostgreSQL relations.');
+    }
+  });
+  const server = await cds.server({ app, port, in_memory: false, cors: false, static: false, index: false });
   const { startNotificationWorker } = require('./dist/srv/notifications');
   server.once('close', startNotificationWorker(cds.db));
   return server;

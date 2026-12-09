@@ -180,6 +180,7 @@ async function credentialRequest(action, payload) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), cache: 'no-store',
   });
   if (!result.ok) throw new Error((await result.json()).error.message);
+  if (result.status === 201) return result.json();
 }
 
 function credentialLogin() {
@@ -187,6 +188,10 @@ function credentialLogin() {
   document.querySelector('#sidebar-footer').hidden = true;
   account.replaceChildren();
   workspace.textContent = 'Procurement workspace';
+  if (state.emailCodeAccess) {
+    emailCodeLogin();
+    return;
+  }
   content.replaceChildren(document.querySelector('#credentials-template').content.cloneNode(true));
   content.setAttribute('aria-busy', 'false');
   const form = content.querySelector('form');
@@ -207,6 +212,83 @@ function credentialLogin() {
       button.disabled = false;
     }
   });
+}
+
+function emailCodeLogin() {
+  content.replaceChildren(document.querySelector('#email-code-template').content.cloneNode(true));
+  content.setAttribute('aria-busy', 'false');
+  const request = content.querySelector('#request-code');
+  const verify = content.querySelector('#verify-code');
+  let email;
+  request.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = request.querySelector('button');
+    button.disabled = true;
+    try {
+      email = request.elements.email.value;
+      await credentialRequest('request-code', { email });
+      message('Check your email for the sign-in code.');
+      request.hidden = true;
+      verify.hidden = false;
+      verify.elements.code.focus();
+    } catch (error) { message(error.message, true); }
+    finally { button.disabled = false; }
+  });
+  verify.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = verify.querySelector('button');
+    button.disabled = true;
+    try {
+      await credentialRequest('verify-code', { email, ...Object.fromEntries(new FormData(verify)) });
+      verify.reset();
+      state.user = await api('session()');
+      syncObjectFromLocation();
+      message('');
+      await refresh();
+    } catch (error) { message(error.message, true); }
+    finally { button.disabled = false; }
+  });
+  verify.querySelector('#change-email').addEventListener('click', () => {
+    verify.reset();
+    verify.hidden = true;
+    request.hidden = false;
+    request.elements.email.focus();
+    message('');
+  });
+}
+
+async function openWorkspaces() {
+  try {
+    const result = await fetch('/workbench/auth/workspaces', { cache: 'no-store' });
+    const body = await result.json();
+    if (!result.ok) throw new Error(body.error.message);
+    const owner = body.workspaces.find(workspace => workspace.code === body.current)?.owner;
+    open('Workspaces', `<form id="action-form"><label>Workspace<select name="organization">${body.workspaces.map(item =>
+      `<option value="${escape(item.code)}"${item.code === body.current ? ' selected' : ''}>${escape(item.name)} · ${item.owner ? 'Owner' : 'Approver'}</option>`).join('')}</select></label>
+      ${submit('Open workspace')}</form>
+      ${owner ? '<form id="invite-form"><label>Approver’s email<input type="email" required maxlength="254" name="email"></label><button type="submit" class="secondary">Create approver invitation</button></form><output id="invitation-output" aria-live="polite"></output>' : ''}`);
+    bindAction(async form => {
+      await credentialRequest('workspace', Object.fromEntries(new FormData(form)));
+      state.user = await api('session()');
+      history.replaceState(null, '', location.pathname);
+      Object.assign(state, { view: 'overview', object: null, rows: [], suppliers: [] });
+      state.lists.clear();
+    }, 'Workspace switched.');
+    editorContent.querySelector('#invite-form')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector('button');
+      const output = editorContent.querySelector('#invitation-output');
+      button.disabled = true;
+      try {
+        const { invitation } = await credentialRequest('invite-approver', Object.fromEntries(new FormData(form)));
+        output.innerHTML = '<label>One-time invitation code<input readonly aria-label="One-time invitation code"></label>';
+        output.querySelector('input').value = invitation;
+        output.querySelector('input').select();
+      } catch (error) { output.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+  } catch (error) { message(error.message, true); }
 }
 
 async function signOut() {
@@ -280,9 +362,11 @@ function renderShell() {
     ${state.publicPreview ? `<span class="preview-label">${state.practiceRole ? 'Practice mode' : 'Read-only demo'}</span>` : ''}
     ${state.practiceEnabled ? `<button class="secondary" id="practice" type="button">${practiceAction}</button>` : ''}
     ${state.localDemo ? '<button class="secondary" id="switch-account" type="button">Switch account</button>' : ''}
+    ${state.emailCodeAccess ? '<button class="secondary" id="workspaces" type="button">Workspaces</button>' : ''}
     ${state.signInRequired ? '<button class="secondary" id="sign-out" type="button">Sign out</button>' : ''}`;
   account.querySelector('#switch-account')?.addEventListener('click', openSwitcher);
   account.querySelector('#sign-out')?.addEventListener('click', signOut);
+  account.querySelector('#workspaces')?.addEventListener('click', () => void openWorkspaces());
   account.querySelector('#practice')?.addEventListener('click', event => void openPractice(event.currentTarget));
 }
 
@@ -770,6 +854,7 @@ async function initialize() {
     state.practiceEnabled = configuration.practiceEnabled === true;
     state.practiceRole = configuration.practiceRole;
     state.signInRequired = configuration.signInRequired === true;
+    state.emailCodeAccess = configuration.emailCodeAccess === true;
     document.body.classList.toggle('workspace-mode', state.signInRequired);
     state.revisionWorkflow = configuration.revisionWorkflow === true;
     state.partialInvoicing = configuration.partialInvoicing === true;

@@ -86,5 +86,24 @@
       </div>
     </section>
   </template>
+  <template id="email-code-template">
+    <section class="entry-grid">
+      <div class="entry-story"><p class="eyebrow">EnterpriseOS AI</p><h1>Purchasing<br>workspace.</h1>
+        <p>Sign in to keep your requisitions, purchase orders and invoices across visits.</p>
+      </div>
+      <div class="entry-form"><h2>Sign in or register</h2>
+        <p>We'll send a code to verify your email. Your first sign-in creates a workspace.</p>
+        <form id="request-code"><label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+          <button class="primary" type="submit">Send sign-in code</button>
+        </form>
+        <form id="verify-code" hidden>
+          <label>Email code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required></label>
+          <details><summary>Join with an invitation</summary><label>Invitation code<input name="invite" maxlength="43" spellcheck="false"></label></details>
+          <button class="primary" type="submit">Verify and sign in</button>
+          <button class="text-button" id="change-email" type="button">Use another email or resend</button>
+        </form>
+      </div>
+    </section>
+  </template>
 </body>
 </html>

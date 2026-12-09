@@ -4,6 +4,10 @@
 
 The [acceptance review](qa/ACCEPTANCE_TEST_REPORT.md) passed the local M0–M4 gate. It separately assessed [release readiness](qa/RELEASE_READINESS.md), including blocked public deployment. The original persistent demo was checked read-only. Verified fixes cover workbench account changes, database integrity for new deployments, UUID validation and optional model egress.
 
+## Permanent accounts · 9 December 2026
+
+The durable workspace supports email-code registration, private PostgreSQL records, organization membership, approval invitations and CAP roles. Verification passed 30 standard tests, 19 PostgreSQL tests and five targeted Edge tests including the new registration and invitation UI. The account tests simulated email delivery. The dedicated Supabase Free database in Mumbai has schema version 6, zero seeded organizations, and no direct access to CAP tables or views from the three Data API roles. All 20 application tables have row-level security enabled. Public email delivery and the Render runtime connection are pending. The public practice workspace remains available. [Configuration and release checks](PERSISTENT_ACCOUNTS.md) · [PostgreSQL evidence](qa/evidence/postgres-accounts-results.txt)
+
 ## Advanced release on the development branch
 
 The reviewer release seeds seven additional verified workflows through CAP business actions. The signed-in local workspace keeps its records in an ignored SQLite file across restarts. The hosted practice mode copies the sample dataset into a separate, time-limited organization for each browser session. See the [test scenarios and expected results](DEMO_TEST_SCENARIOS.md).
