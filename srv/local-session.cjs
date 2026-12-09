@@ -12,6 +12,12 @@ const sessions = new Map();
 const cookieOptions = { httpOnly: true, sameSite: 'strict', path: '/' };
 const knownRoles = ['Requester', 'Approver', 'Buyer', 'Receiver', 'AccountsPayable', 'Auditor'];
 
+function validUsername(username) {
+  if (typeof username !== 'string' || username.length > 100) return false;
+  return /^[a-z][a-z0-9.]{1,63}$/.test(username) ||
+    /^[a-z0-9][a-z0-9._+%-]*@[a-z0-9]+(?:[.-][a-z0-9]+)*\.[a-z]{2,}$/.test(username);
+}
+
 function passwordRecord(password) {
   const salt = randomBytes(16);
   return { salt: salt.toString('hex'), hash: scryptSync(password, salt, 64, cost).toString('hex') };
@@ -39,7 +45,7 @@ function activeSession(req) {
 function mountSessions(app, records) {
   if (!Array.isArray(records) || !records.length || records.length > 50) throw new Error('Provision 1 to 50 local accounts.');
   const accounts = new Map(records.map(account => {
-    if (!/^[a-z][a-z0-9.]{1,63}$/.test(account.username) ||
+    if (!validUsername(account.username) ||
         typeof account.name !== 'string' || !account.name.trim() || !/^[A-Z][A-Z0-9_-]{1,23}$/.test(account.organization) ||
         !account.roles?.length || !account.roles.every(role => knownRoles.includes(role)) ||
         !/^[0-9a-f]{32}$/.test(account.salt) || !/^[0-9a-f]{128}$/.test(account.hash)) {
@@ -63,7 +69,7 @@ function mountSessions(app, records) {
   app.post('/workbench/auth/login', sameOrigin, express.json({ limit: '2kb' }), async (req, res) => {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
     const password = req.body?.password;
-    if (!/^[a-z][a-z0-9.]{1,63}$/.test(username) || typeof password !== 'string' || Buffer.byteLength(password) > 256) {
+    if (!validUsername(username) || typeof password !== 'string' || Buffer.byteLength(password) > 256) {
       return res.status(401).json({ error: { message: 'The username or password is incorrect.' } });
     }
     const now = Date.now();

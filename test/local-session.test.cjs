@@ -9,6 +9,7 @@ const observer = 'aditi.sharma';
 const accounts = [
   ['ananya.rao', 'Ananya Rao', 'Requester', 'ASTER'],
   ['kavya.nair', 'Kavya Nair', 'Buyer', 'ASTER'],
+  ['requester@example.test', 'Email requester', 'Requester', 'ASTER'],
   [observer, 'Aditi Sharma', 'Auditor', 'HARBOR'],
 ].map(([username, name, role, organization]) => ({
   username, name, roles: [role], organization, ...passwordRecord(password),
@@ -74,4 +75,13 @@ test('sign-in isolates organizations, enforces role permissions and invalidates 
 
   assert.equal((await post('/workbench/auth/logout', {}, { cookie: buyer })).status, 204);
   assert.equal((await get('session()', buyer)).status, 401);
+});
+
+test('accepts a provisioned email address without changing its role', async () => {
+  const cookie = await login('REQUESTER@example.test');
+  const profile = await get('session()', cookie).then(response => response.json());
+  assert.equal(profile.username, 'requester@example.test');
+  assert.equal(profile.displayName, 'Email requester');
+  assert.deepEqual(profile.roles, ['Requester']);
+  assert.equal((await get('AuditEvents', cookie)).status, 403);
 });
