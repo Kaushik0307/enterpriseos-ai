@@ -1,6 +1,6 @@
 # EnterpriseOS AI demo test scenarios
 
-Open the workbench and choose **Start testing** on the public site. You get a separate practice workspace with the default dataset copied into it. **Operator** can do the procurement work. **Switch to Approver** lets you approve the Operator's requests within the INR 250,000 limit. The public workspace lasts one hour. Use only sample entries.
+Open the [hosted workbench](https://enterpriseos-ai-preview.onrender.com/workbench/) and choose **Start testing**. You get a separate practice workspace with the default dataset copied into it. **Operator** can do the procurement work. **Switch to Approver** lets you approve the Operator's requests within the INR 250,000 limit. The public workspace lasts one hour. Use only sample entries.
 
 For the local signed-in workspace, open [port 4192](http://127.0.0.1:4192/workbench/). Use the named local accounts or your assigned roles. When you need an independent approver for a request you created, use `arjun.mehta`. The local workspace keeps its changes across restarts.
 
