@@ -1,17 +1,26 @@
 const path = require('node:path');
-const { mkdtempSync, rmSync, rmdirSync } = require('node:fs');
+const { closeSync, existsSync, mkdtempSync, openSync, rmSync, rmdirSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const cds = require('@sap/cds');
 const express = require('express');
 const { assertHostedIdentity } = require('./srv/hosted-identity.cjs');
 const previewApps = new WeakSet();
+const practiceApps = new WeakSet();
 const workspaceApps = new WeakMap();
 async function startSyntheticDatabase(app, options, auth) {
-  const directory = mkdtempSync(path.join(tmpdir(), 'enterpriseos-synthetic-'));
-  const filename = path.join(directory, 'workspace.sqlite');
+  const { databaseFile, ...serverOptions } = options ?? {};
+  const directory = databaseFile ? null : mkdtempSync(path.join(tmpdir(), 'enterpriseos-synthetic-'));
+  const filename = databaseFile ?? path.join(directory, 'workspace.sqlite');
+  const readyFile = databaseFile ? databaseFile + '.ready' : null;
+  const initialize = !databaseFile || !existsSync(databaseFile);
+  if (databaseFile) {
+    if (initialize) closeSync(openSync(databaseFile, 'wx', 0o600));
+    else if (!existsSync(readyFile)) throw new Error('The saved demo database has no completed initialization marker.');
+  }
   cds.env.requires.db = { kind: 'sqlite', impl: '@cap-js/sqlite', credentials: { url: filename } };
   cds.env.requires.auth = auth;
   function removeDatabase() {
+    if (!directory) return;
     for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(filename + suffix, { force: true });
     rmdirSync(directory);
   }
@@ -20,8 +29,12 @@ async function startSyntheticDatabase(app, options, auth) {
     removeDatabase();
   }
   try {
-    cds.once('served', () => require('./scripts/preview-fixtures.cjs')(cds.db, { indianWorkspace: true }));
-    const server = await cds.server({ ...options, app, in_memory: true, cors: false, static: false, index: false });
+    if (initialize) cds.once('served', async ({ ProcurementService }) => {
+      await require('./scripts/preview-fixtures.cjs')(cds.db, { indianWorkspace: true });
+      await require('./scripts/demo-scenarios.cjs').seed(ProcurementService, cds.db);
+      if (readyFile) writeFileSync(readyFile, '1\n', { flag: 'wx', mode: 0o600 });
+    });
+    const server = await cds.server({ ...serverOptions, app, in_memory: initialize, cors: false, static: false, index: false });
     server.once('close', () => {
       dispose().catch(error => cds.log('workspace').warn('Temporary workspace cleanup failed', { code: error.code }));
     });
@@ -35,16 +48,20 @@ async function startSyntheticDatabase(app, options, auth) {
 cds.on('bootstrap', app => {
   app.disable('x-powered-by');
   const publicPreview = previewApps.has(app);
+  const practice = practiceApps.has(app) && require('./srv/practice-session.cjs');
   const accounts = workspaceApps.get(app);
   const localIdentity = cds.env.requires.auth.kind === 'mocked';
   const loopbacks = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
   const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 
   app.use((request, response, next) => {
+    if (practice) practice.captureCookie(request);
     response.set('X-Content-Type-Options', 'nosniff');
     response.set('X-Frame-Options', 'DENY');
     response.set('Referrer-Policy', 'no-referrer');
-    if (publicPreview && !['GET', 'HEAD'].includes(request.method)) {
+    const safe = request.method === 'GET' || request.method === 'HEAD';
+    const practicePath = /^\/workbench\/auth\/practice(?:-role)?$/.test(request.path);
+    if (publicPreview && !safe && !(practice && (practicePath || practice.permitWrite(request)))) {
       return response.set('Allow', 'GET, HEAD').status(405).json({ error: { message: 'The portfolio preview is read-only.' } });
     }
     if ((localIdentity || accounts) && (!loopbacks.has(request.socket.remoteAddress) || !localHost.test(request.headers.host ?? ''))) {
@@ -53,7 +70,7 @@ cds.on('bootstrap', app => {
     if (request.path.startsWith('/odata/')) {
       response.set('Cache-Control', 'no-store');
       const origin = request.get('Origin');
-      const allowedOrigin = process.env.ENTERPRISEOS_PUBLIC_ORIGIN;
+      const allowedOrigin = process.env.ENTERPRISEOS_PUBLIC_ORIGIN || (practice && process.env.RENDER_EXTERNAL_URL);
       const sameOrigin = allowedOrigin
         ? origin === allowedOrigin
         : origin === `http://${request.headers.host}` || origin === `https://${request.headers.host}`;
@@ -65,12 +82,14 @@ cds.on('bootstrap', app => {
   });
 
   if (accounts) require('./srv/local-session.cjs').mountSessions(app, accounts);
+  if (practice) practice.mount(app);
 
-  app.get('/workbench/config', (_request, response) => {
+  app.get('/workbench/config', (request, response) => {
     response.set('Cache-Control', 'no-store').json({
       localDemo: localIdentity, revisionWorkflow: true, partialInvoicing: true, procurementAnalytics: true,
-      notificationCenter: !!accounts || (!publicPreview && process.env.ENTERPRISEOS_NOTIFICATION_WORKER === '1'),
-      publicPreview, signInRequired: !!accounts,
+      notificationCenter: !!accounts || !!(practice && practice.current(request)) || (!publicPreview && process.env.ENTERPRISEOS_NOTIFICATION_WORKER === '1'),
+      publicPreview, practiceEnabled: !!practice, practiceRole: practice ? practice.current(request)?.role ?? null : null,
+      signInRequired: !!accounts,
     });
   });
   app.get('/workbench/assets/anime.esm.min.js', (_request, response) => {
@@ -98,7 +117,14 @@ module.exports = options => {
 module.exports.publicPreview = async options => {
   const app = express();
   previewApps.add(app);
-  return startSyntheticDatabase(app, options, { kind: 'public-preview', impl: 'srv/public-preview-auth.cjs' });
+  const { practice, ...serverOptions } = options ?? {};
+  if (practice) practiceApps.add(app);
+  const server = await startSyntheticDatabase(app, serverOptions, { kind: 'public-preview', impl: 'srv/public-preview-auth.cjs' });
+  if (practice) {
+    const { startNotificationWorker } = require('./dist/srv/notifications');
+    server.once('close', startNotificationWorker(cds.db));
+  }
+  return server;
 };
 
 module.exports.signedInWorkspace = async (accounts, options) => {

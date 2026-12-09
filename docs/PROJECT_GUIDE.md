@@ -4,7 +4,7 @@
 
 ## Signed-in workspace and Indian sample data
 
-Use `npm.cmd run build` followed by `npm.cmd run workspace:local`, then open [the named workspace](http://127.0.0.1:4192/workbench/). On first start, the command creates `.local-auth/demo-access.tsv` with the generated passwords. The workbook lists account names and roles. The workspace restarts with fresh synthetic records. The file-backed development and PostgreSQL modes are documented separately in [deployment](deployment.md).
+Use `npm.cmd run build` followed by `npm.cmd run workspace:local`, then open [the named workspace](http://127.0.0.1:4192/workbench/). On first start, the command creates `.local-auth/demo-access.tsv` with the generated passwords. The workbook lists account names and roles. The workspace retains records across restarts. See the [demo scenario catalog](DEMO_TEST_SCENARIOS.md) for the initial records and expected results. PostgreSQL mode is documented in [deployment](deployment.md).
 
 Use [the sample workbook](../output/fixtures/EnterpriseOS_AI_Sample_Data.xlsx) for a complete manual walkthrough. The [user and test PDF](../output/pdf/EnterpriseOS_AI_User_and_Test_Guide.pdf) explains where each role enters the data. The [system design PDF](../output/pdf/EnterpriseOS_AI_System_Design_and_Security.pdf) covers entities, API boundaries, sessions and hosting.
 

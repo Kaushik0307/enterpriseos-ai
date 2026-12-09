@@ -43,6 +43,7 @@
 .workspace-dot { border-radius: 3px; background: #4e64bd; }
 .topbar { position: sticky; top: 0; z-index: 2; }
 .preview-label { font-size: 12px; color: #364989; background: #e6ebfc; border-radius: 5px; padding: 5px 8px; white-space: nowrap; }
+#account { flex-wrap: wrap; justify-content: flex-end; }
 .topbar .secondary, .record-actions .secondary { border-color: #ccd4e5; }
 .text-button { color: #34469c; }
 th { background: #f1f3f9; }

@@ -24,12 +24,16 @@ test('public preview serves seeded CAP data under a fixed read-only auditor iden
   assert.equal(profile.organization, 'ASTER');
   assert.deepEqual(profile.roles, ['Auditor']);
   const invoices = (await fetch(origin + service + 'Invoices').then(response => response.json())).value;
-  assert.equal(invoices[0].reference, 'INV-DEMO-01');
+  const invoiceByReference = new Map(invoices.map(invoice => [invoice.reference, invoice]));
+  assert.equal(invoiceByReference.get('INV-DEMO-01').status, 'EXCEPTION');
+  assert.equal(invoiceByReference.get('DEMO-INV-061').status, 'EXCEPTION');
+  assert.equal(invoiceByReference.get('DEMO-INV-051').status, 'MATCHED');
+  assert.equal(invoiceByReference.get('DEMO-INV-052').status, 'MATCHED');
   await cds.db.disconnect();
   const reconnected = (await fetch(origin + service + 'Invoices').then(response => response.json())).value;
   assert.deepEqual(reconnected, invoices);
   const requests = (await fetch(origin + service + 'Requisitions').then(response => response.json())).value;
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 10);
   assert.equal(requests.every(row => row.organization === 'ASTER'), true);
   assert.equal((await fetch(origin + service + '$metadata')).status, 200);
   const config = await fetch(origin + '/workbench/config').then(response => response.json());

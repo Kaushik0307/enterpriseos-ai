@@ -1,7 +1,8 @@
 const cds = require('@sap/cds');
+const { principal } = require('./practice-session.cjs');
 
-module.exports = (_request, _response, next) => {
-  cds.context.user = new cds.User({
+module.exports = (request, _response, next) => {
+  cds.context.user = principal(request) ?? new cds.User({
     id: 'portfolio-auditor', roles: ['Auditor'], attr: { organization: 'ASTER' },
   });
   next();

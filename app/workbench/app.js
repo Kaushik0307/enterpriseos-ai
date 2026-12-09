@@ -231,25 +231,59 @@ function viewAvailable(view) {
   if (view === 'analytics') return state.procurementAnalytics && ['Approver', 'Buyer', 'AccountsPayable', 'Auditor'].some(role);
   if (view === 'activity') return ['Buyer', 'Auditor'].some(role);
   if (view === 'notifications') return state.notificationCenter;
-  if (view === 'policy') return !state.publicPreview;
+  if (view === 'policy') return !state.publicPreview || !!state.practiceRole;
   return Object.hasOwn(sections, view);
+}
+
+async function openPractice(button) {
+  button.disabled = true;
+  try {
+    if (!state.practiceRole) {
+      await credentialRequest('practice', {});
+      state.practiceRole = 'operator';
+      state.notificationCenter = true;
+    } else {
+      const role = state.practiceRole === 'operator' ? 'approver' : 'operator';
+      await credentialRequest('practice-role', { role });
+      state.practiceRole = role;
+    }
+    state.user = await api('session()');
+    history.replaceState(null, '', location.pathname);
+    Object.assign(state, { view: 'overview', object: null, rows: [], suppliers: [] });
+    state.lists.clear();
+    message('');
+    await refresh();
+  } catch (error) {
+    message(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function renderShell() {
   nav.hidden = false;
-  document.querySelector('#sidebar-footer').hidden = !!state.publicPreview;
+  const footer = document.querySelector('#sidebar-footer');
+  footer.hidden = state.publicPreview && !state.practiceEnabled;
+  footer.querySelector('[data-fiori]').hidden = !!state.publicPreview;
+  footer.querySelector('[data-demo-guide]').hidden = !state.practiceEnabled;
   workspace.textContent = organizationName();
   for (const button of nav.querySelectorAll('button')) {
     button.hidden = !viewAvailable(button.dataset.view);
     if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  account.innerHTML = `<span class="user-role">${escape(state.localDemo ? profiles[state.profile] : state.publicPreview ? 'Auditor' : (state.user.displayName || state.user.username))}</span>
-    ${state.publicPreview ? '<span class="preview-label">Read-only demo</span>' : ''}
+  const actor = state.practiceRole === 'approver' ? 'Approver' : 'Operator';
+  const accountName = state.localDemo ? profiles[state.profile] :
+    state.publicPreview ? (state.practiceRole ? actor : 'Auditor') : (state.user.displayName || state.user.username);
+  const practiceAction = !state.practiceRole ? 'Start testing' : state.practiceRole === 'approver' ? 'Switch to Operator' : 'Switch to Approver';
+  account.innerHTML = `<span class="user-role">${escape(accountName)}</span>
+    ${state.publicPreview ? `<span class="preview-label">${state.practiceRole ? 'Practice mode' : 'Read-only demo'}</span>` : ''}
+    ${state.practiceEnabled ? `<button class="secondary" id="practice" type="button">${practiceAction}</button>` : ''}
     ${state.localDemo ? '<button class="secondary" id="switch-account" type="button">Switch account</button>' : ''}
     ${state.signInRequired ? '<button class="secondary" id="sign-out" type="button">Sign out</button>' : ''}`;
   account.querySelector('#switch-account')?.addEventListener('click', openSwitcher);
   account.querySelector('#sign-out')?.addEventListener('click', signOut);
+  account.querySelector('#practice')?.addEventListener('click', event => void openPractice(event.currentTarget));
 }
 
 function heading([title, description], action = '') {
@@ -290,7 +324,7 @@ async function refresh() {
     renderNotifications(panel, api, async ID => {
       const row = await api(`Requisitions(${ID})`);
       if (current !== state.revision) return;
-      if (state.signInRequired) await openObject('requisitions', ID);
+      if (state.signInRequired || state.practiceRole) await openObject('requisitions', ID);
       else await inspect('requisitions', row);
     });
     content.setAttribute('aria-busy', 'false');
@@ -733,6 +767,8 @@ async function initialize() {
     const configuration = await response.json();
     state.localDemo = configuration.localDemo;
     state.publicPreview = configuration.publicPreview === true;
+    state.practiceEnabled = configuration.practiceEnabled === true;
+    state.practiceRole = configuration.practiceRole;
     state.signInRequired = configuration.signInRequired === true;
     document.body.classList.toggle('workspace-mode', state.signInRequired);
     state.revisionWorkflow = configuration.revisionWorkflow === true;

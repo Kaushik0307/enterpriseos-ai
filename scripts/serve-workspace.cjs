@@ -26,7 +26,10 @@ async function start() {
     writeFileSync(join(directory, 'demo-access.tsv'), 'username\tpassword\trole\n' + access.join('\n') + '\n', { flag: 'wx', mode: 0o600 });
     writeFileSync(database, JSON.stringify(accounts, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   }
-  const server = await signedInWorkspace(JSON.parse(readFileSync(database, 'utf8')), { port: Number(process.env.PORT ?? 4192) });
+  const server = await signedInWorkspace(JSON.parse(readFileSync(database, 'utf8')), {
+    port: Number(process.env.PORT ?? 4192),
+    databaseFile: join(directory, 'demo-workspace.sqlite'),
+  });
   const announce = () => console.log(`Workspace available at http://127.0.0.1:${server.address().port}/workbench/`);
   if (server.listening) announce();
   else server.once('listening', announce);

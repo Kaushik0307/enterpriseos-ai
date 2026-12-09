@@ -2,9 +2,9 @@
 
 Enterprise procurement workbench for requisitions, purchase orders, goods receipts, and invoice reconciliation. SAP CAP serves the CDS model and OData V4 endpoints. The browser workbench supports the operational workflow and a separate SAP Fiori elements report uses the same read model.
 
-[Business and interview brief](docs/PORTFOLIO_BRIEF.md) · [Full project guide](docs/PROJECT_GUIDE.md) · [Portfolio walkthrough source](portfolio-site/) · [Deployment status](docs/status.md)
+[Demo data and expected results](docs/DEMO_TEST_SCENARIOS.md) · [Business and interview brief](docs/PORTFOLIO_BRIEF.md) · [Full project guide](docs/PROJECT_GUIDE.md) · [Deployment status](docs/status.md)
 
-The portfolio preview mode is read-only and uses synthetic records. Run the full local app to create transactions and evaluate all workflow roles.
+Reviewers can inspect the shared example records or choose **Start testing** to run the real workflow in a separate practice workspace. Run the local app to use named accounts and retain your practice transactions across restarts.
 
 ## Named-account workspace
 
@@ -14,7 +14,7 @@ npm.cmd run build
 npm.cmd run workspace:local
 ```
 
-Open [the signed-in workbench](http://127.0.0.1:4192/workbench/) and sign in using the generated local access file at `.local-auth/demo-access.tsv`. This workspace uses synthetic Indian names and a fresh database at startup.
+Open [the signed-in workbench](http://127.0.0.1:4192/workbench/) and sign in using the generated local access file at `.local-auth/demo-access.tsv`. New local workspaces contain Indian sample data. The database and account config stay under `.local-auth/`.
 
 [Sample data workbook](output/fixtures/EnterpriseOS_AI_Sample_Data.xlsx) · [User and test guide](output/pdf/EnterpriseOS_AI_User_and_Test_Guide.pdf) · [System design and security](output/pdf/EnterpriseOS_AI_System_Design_and_Security.pdf)
 
