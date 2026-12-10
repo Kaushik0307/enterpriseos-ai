@@ -1,0 +1,53 @@
+✔ builds a Supabase GitHub authorization URL with a fixed callback and S256 challenge (2.7972ms)
+✔ accepts a GitHub callback only for the initiating browser and returns to the same workspace (1269.5936ms)
+✔ verified accounts retain private records and admit only the invited independent approver (1905.0711ms)
+✔ registers a supplier only for buyers and serializes duplicate organization codes (964.5404ms)
+✔ delivers decisions once and scopes notification reads to sender-independent recipient identity (445.4723ms)
+✔ retries database delivery after backoff, resumes and records exhausted notifications (666.0911ms)
+✔ preserves literal input and denies direct entity changes and cross-organization navigation (139.0973ms)
+✔ rejects negative prices, invalid identifiers and resubmission of a rejected request (325.7253ms)
+✔ commits only one audited requisition for a reused command key and rejects mismatched input (122.6082ms)
+✔ rolls a failed command claim back and accepts a corrected retry (87.328ms)
+✔ serializes competing approval and rejection and duplicate PO issuance (342.0084ms)
+✔ serializes invoice registration and reconciliation, with rollback of a rejected receipt (503.4424ms)
+✔ allocates multiple invoices to received units and only closes a fully matched order (898.1625ms)
+✔ serves real CAP OData V4 and applies local identity and allowed organizations (227.2432ms)
+✔ rejects direct writes and an unauthorized role, invalid lines and cross-organization IDs (136.7533ms)
+✔ enforces separation of duties, the currency-specific limit and stale versions (239.9102ms)
+✔ runs requisition through partial delivery, exception and audited reconciliation (725.8649ms)
+✔ an order version permits only one concurrent receipt claim (298.6587ms)
+✔ policy answers cite authorized sources without a model or external account (13.0011ms)
+✔ limits repeated policy requests per authenticated account (48.2413ms)
+✔ reports persisted supplier commitments, exact amounts, and tenant-scoped analytics (273.6082ms)
+ℹ tests 21
+ℹ pass 21
+ℹ fail 0
+ℹ skipped 0
+PostgreSQL version:
+17.12
+Constraints (p: primary, u: unique, f: foreign):
+f=17
+p=17
+u=8
+Orphan invoice lines: 0
+Sample query plan on small test fixture:
+Index Scan using enterpriseos_receipts_org_order on enterpriseos_goodsreceiptlines  (cost=0.59..8.61 rows=1 width=94) (actual time=0.023..0.024 rows=2 loops=1)
+  Index Cond: (((organization)::text = 'ASTER'::text) AND ((purchaseorder_id)::text = ((InitPlan 1).col1)::text))
+  Buffers: shared hit=4
+  InitPlan 1
+    ->  Limit  (cost=0.14..0.44 rows=1 width=180) (actual time=0.011..0.012 rows=1 loops=1)
+          Buffers: shared hit=2
+          ->  Index Scan using enterpriseos_goodsreceiptlines_pkey on enterpriseos_goodsreceiptlines enterpriseos_goodsreceiptlines_1  (cost=0.14..50.70 rows=170 width=180) (actual time=0.011..0.011 rows=1 loops=1)
+                Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=104
+Planning Time: 0.809 ms
+Execution Time: 0.060 ms
+Invoice totals (all, matched), before/after PostgreSQL restart: 6,5 / 6,5
+Notification queue after restart: DEAD:1, DELIVERED:3, PENDING:10
+QA_SAMPLE {"endpoint":"Authenticated Requisitions/$count","sampleSize":48,"warmup":8,"concurrency":4,"requisitionsInOrganization":18,"errors":0,"p50Ms":23.6,"p95Ms":53.88,"maxMs":91.16,"startupToHealthMs":4473}
+Legacy PostgreSQL adoption, blocked orphan migration, rollback and replay passed.
+Logical backup restored into a separate database; invoice totals (all, matched): 6,5
+Notification queue restored: DEAD:1, DELIVERED:3, PENDING:10
+PostgreSQL container snapshot (post-sample):
+0.23% CPU | 50.65MiB / 3.678GiB memory

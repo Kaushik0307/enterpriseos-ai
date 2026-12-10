@@ -10,6 +10,7 @@ async function start() {
   await persistentWorkspace({
     origin: process.env.ENTERPRISEOS_PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL,
     provider: managedEmailProvider(),
+    githubAccess: process.env.ENTERPRISEOS_AUTH_METHOD === 'github',
   });
 }
 

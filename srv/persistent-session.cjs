@@ -6,8 +6,10 @@ const { uuid } = require('./managed-email.cjs');
 const prefix = 'enterpriseos_identity.';
 const ownerRoles = 'Requester,Approver,Buyer,Receiver,AccountsPayable,Auditor';
 const cookieName = '__Host-enterpriseos';
+const oauthCookie = '__Host-enterpriseos-oauth';
 const sessionTime = 60 * 60_000;
 const captured = new WeakMap();
+const oauthAttempts = new WeakMap();
 const sessions = prefix + 'sessions';
 const members = prefix + 'members';
 const invites = prefix + 'invites';
@@ -21,9 +23,12 @@ const cleanEmail = value => {
 };
 
 function capture(request) {
-  const cookie = request.get('Cookie')?.split(';').map(part => part.trim())
-    .find(part => part.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
+  const cookies = request.get('Cookie')?.split(';').map(part => part.trim()) ?? [];
+  const value = name => cookies.find(part => part.startsWith(name + '='))?.slice(name.length + 1);
+  const cookie = value(cookieName);
   if (cookie && guardToken.test(cookie)) captured.set(request, hash(cookie));
+  const attempt = value(oauthCookie);
+  if (attempt && /^(?:[A-Za-z0-9_-]{43})(?:\.[A-Za-z0-9_-]{43})?$/.test(attempt)) oauthAttempts.set(request, attempt);
   delete request.headers.cookie;
 }
 
@@ -41,7 +46,7 @@ function error(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-function mount(app, { origin, provider, secure = true }) {
+function mount(app, { origin, provider, secure = true, githubAccess = false }) {
   const window = 60_000;
   const limits = new Map();
   const opts = { httpOnly: true, secure, sameSite: 'strict', path: '/' };
@@ -77,7 +82,7 @@ function mount(app, { origin, provider, secure = true }) {
     return account;
   }
 
-  post('request-code', async (req, res) => {
+  if (!githubAccess) post('request-code', async (req, res) => {
     const email = cleanEmail(req.body?.email);
     if (!email) throw error(400, 'Enter a valid email address.');
     rateLimit('send', email);
@@ -85,7 +90,7 @@ function mount(app, { origin, provider, secure = true }) {
     res.status(202).end();
   });
 
-  post('verify-code', async (req, res) => {
+  if (!githubAccess) post('verify-code', async (req, res) => {
     const email = cleanEmail(req.body?.email);
     const code = req.body?.code;
     const invite = typeof req.body?.invite === 'string' ? req.body.invite.trim() : req.body?.invite;
@@ -96,8 +101,14 @@ function mount(app, { origin, provider, secure = true }) {
     rateLimit('verify', email);
     const identity = await provider.verify(email, code);
     if (!identity || identity.email !== email || !uuid.test(identity.subject)) throw error(401, 'The email code is incorrect or expired.');
+    await establish(req, res, identity, invite);
+    res.status(204).end();
+  });
+
+  async function establish(req, res, identity, invite) {
+    const email = cleanEmail(identity?.email);
+    if (!email || !uuid.test(identity?.subject ?? '')) throw error(401, 'A verified email address is required.');
     const subject = identity.subject.toLowerCase();
-    const label = email;
     const verifier = token();
     await cds.db.tx(async tx => {
       await tx.run('SELECT pg_advisory_xact_lock(hashtextextended($1, 3724))', [subject]);
@@ -112,7 +123,7 @@ function mount(app, { origin, provider, secure = true }) {
         organization = redeemed.organization;
         await tx.run(
           `INSERT INTO ${members} (subject,organization,display_name,roles) VALUES ($1,$2,$3,'Approver')
-           ON CONFLICT (subject,organization) DO NOTHING`, [subject, organization, label]);
+          ON CONFLICT (subject,organization) DO NOTHING`, [subject, organization, email]);
       } else {
         const [existing] = await tx.run(
           `SELECT organization FROM ${members} WHERE subject=$1 ORDER BY owner DESC,organization LIMIT 1`, [subject]);
@@ -122,7 +133,7 @@ function mount(app, { origin, provider, secure = true }) {
           await tx.run(cds.ql.INSERT.into('enterpriseos.Organizations').entries({ code: organization, name: 'My procurement workspace' }));
           await tx.run(
             `INSERT INTO ${members} (subject,organization,display_name,roles,owner) VALUES ($1,$2,$3,$4,TRUE)`,
-            [subject, organization, label, ownerRoles]);
+            [subject, organization, email, ownerRoles]);
         }
       }
       if (captured.has(req)) await tx.run(`DELETE FROM ${sessions} WHERE token_hash=$1`, [captured.get(req)]);
@@ -131,8 +142,36 @@ function mount(app, { origin, provider, secure = true }) {
         `INSERT INTO ${sessions} (token_hash,subject,organization,expires_at) VALUES ($1,$2,$3,$4)`,
         [hash(verifier), subject, organization, new Date(Date.now() + sessionTime).toISOString()]);
     });
-    res.cookie(cookieName, verifier, { ...opts, maxAge: sessionTime }).status(204).end();
-  });
+    res.cookie(cookieName, verifier, { ...opts, maxAge: sessionTime });
+  }
+
+  if (githubAccess) {
+    const callbackPath = '/workbench/auth/github/callback';
+    const oauthOpts = { ...opts, sameSite: 'lax' };
+    post('github', (req, res) => {
+      const invite = req.body?.invite ?? '';
+      if (typeof invite !== 'string' || (invite && !guardToken.test(invite))) throw error(400, 'Check the invitation code.');
+      const verifier = token();
+      const authorize = provider.authorizeGitHub(origin + callbackPath, verifier);
+      res.cookie(oauthCookie, invite ? `${verifier}.${invite}` : verifier, { ...oauthOpts, maxAge: 10 * 60_000 });
+      res.status(201).json({ authorize });
+    });
+
+    app.get(callbackPath, async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      res.clearCookie(oauthCookie, oauthOpts);
+      const [verifier, invite] = oauthAttempts.get(req)?.split('.') ?? [];
+      const { code } = req.query;
+      if (!verifier || typeof code !== 'string' || !uuid.test(code)) return res.redirect(303, '/workbench/?signin=retry');
+      try {
+        await establish(req, res, await provider.verifyGitHub(code, verifier), invite);
+        return res.redirect(303, '/workbench/');
+      } catch (failure) {
+        if (failure.status !== 401 && failure.status !== 409) cds.log('identity').warn('GitHub sign-in failed', { code: failure.code ?? failure.name });
+        return res.redirect(303, failure.status === 409 ? '/workbench/?signin=invite' : '/workbench/?signin=retry');
+      }
+    });
+  }
 
   post('logout', async (req, res) => {
     if (captured.has(req)) await cds.db.run(`DELETE FROM ${sessions} WHERE token_hash=$1`, [captured.get(req)]);

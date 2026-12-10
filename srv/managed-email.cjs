@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function managedEmailProvider(environment = process.env) {
@@ -14,6 +15,24 @@ function managedEmailProvider(environment = process.env) {
     });
   }
   return {
+    authorizeGitHub(callback, verifier) {
+      const authorize = new URL('/auth/v1/authorize', url);
+      authorize.search = new URLSearchParams({
+        provider: 'github', redirect_to: callback,
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 's256',
+      });
+      return authorize.href;
+    },
+    async verifyGitHub(code, verifier) {
+      const response = await post('token?grant_type=pkce', { auth_code: code, code_verifier: verifier });
+      if (response.status >= 500) throw new Error('GitHub sign-in is unavailable.');
+      if (!response.ok) return null;
+      const { user } = await response.json();
+      if (!uuid.test(user?.id ?? '') || !user.email_confirmed_at || !Array.isArray(user.identities)) return null;
+      const github = user.identities.find(identity => identity.provider === 'github')?.identity_data;
+      return github?.email_verified === true && typeof github.email === 'string'
+        ? { subject: user.id.toLowerCase(), email: github.email.toLowerCase() } : null;
+    },
     async send(email) {
       const response = await post('otp', { email, create_user: true });
       if (response.status === 429) return false;

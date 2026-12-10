@@ -93,7 +93,8 @@ cds.on('bootstrap', app => {
       localDemo: localIdentity, revisionWorkflow: true, partialInvoicing: true, procurementAnalytics: true,
       notificationCenter: !!(accounts || durable) || !!(practice && practice.current(request)) || (!publicPreview && process.env.ENTERPRISEOS_NOTIFICATION_WORKER === '1'),
       publicPreview, practiceEnabled: !!practice, practiceRole: practice ? practice.current(request)?.role ?? null : null,
-      signInRequired: !!(accounts || durable), emailCodeAccess: !!durable,
+      signInRequired: !!(accounts || durable), emailCodeAccess: !!durable && !durable.githubAccess,
+      githubAccess: !!durable?.githubAccess,
     });
   });
   app.get('/workbench/assets/anime.esm.min.js', (_request, response) => {
@@ -145,7 +146,7 @@ module.exports.signedInWorkspace = async (accounts, options) => {
   return server;
 };
 
-module.exports.persistentWorkspace = async ({ origin, provider, localTest = false, port }) => {
+module.exports.persistentWorkspace = async ({ origin, provider, githubAccess = false, localTest = false, port }) => {
   const address = new URL(origin);
   if (address.origin !== origin || address.username || address.password ||
       (address.protocol !== 'https:' && (!localTest || address.hostname !== '127.0.0.1' || process.env.NODE_ENV === 'production'))) {
@@ -153,7 +154,7 @@ module.exports.persistentWorkspace = async ({ origin, provider, localTest = fals
   }
   if (cds.env.requires.db?.kind !== 'postgres') throw new Error('The durable workspace requires PostgreSQL.');
   const app = express();
-  persistentApps.set(app, { origin, provider, secure: address.protocol === 'https:' });
+  persistentApps.set(app, { origin, provider, githubAccess, secure: address.protocol === 'https:' });
   cds.env.requires.auth = { kind: 'persistent-identity', impl: 'srv/persistent-auth.cjs' };
   cds.once('served', async () => {
     await cds.db.run('SELECT subject FROM enterpriseos_identity.members LIMIT 1');

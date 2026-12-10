@@ -6,6 +6,8 @@ The [acceptance review](qa/ACCEPTANCE_TEST_REPORT.md) passed the local M0–M4 g
 
 ## Permanent accounts · 9 December 2026
 
+On 10 December, GitHub sign-in was added through Supabase Auth with S256 PKCE. The standard suite passed 31 tests and the PostgreSQL suite passed 21, including wrong-browser and replay rejection for GitHub callbacks. The account provider was simulated locally. The Mumbai session pooler passed certificate and hostname verification. The GitHub provider configuration and a real sign-in are release gates. [Hosted setup](PERSISTENT_ACCOUNTS.md) · [Test results](qa/evidence/postgres-github-results.txt)
+
 The durable workspace supports email-code registration, private PostgreSQL records, organization membership, approval invitations and CAP roles. Verification passed 30 standard tests, 19 PostgreSQL tests and five targeted Edge tests including the new registration and invitation UI. The account tests simulated email delivery. The dedicated Supabase Free database in Mumbai has schema version 6, zero seeded organizations, and no direct access to CAP tables or views from the three Data API roles. All 20 application tables have row-level security enabled. Public email delivery and the Render runtime connection are pending. The public practice workspace remains available. [Configuration and release checks](PERSISTENT_ACCOUNTS.md) · [PostgreSQL evidence](qa/evidence/postgres-accounts-results.txt)
 
 ## Advanced release on the development branch

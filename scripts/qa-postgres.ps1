@@ -59,7 +59,7 @@ try {
     $env:cds_requires_db_credentials_password = $env:POSTGRES_PASSWORD
     npm.cmd run db:postgres
     if ($LASTEXITCODE -ne 0) { throw 'CAP schema deployment failed.' }
-    node --test test/procurement.test.cjs test/persistent-workspace.test.cjs *> qa-postgres.log
+    node --test test/procurement.test.cjs test/persistent-workspace.test.cjs test/github-workspace.test.cjs *> qa-postgres.log
     $suite = $LASTEXITCODE
     Get-Content qa-postgres.log | Where-Object { $_ -match '^(✔|✖|ℹ (tests|pass|fail|skipped))' } | Set-Content -LiteralPath $evidence -Encoding utf8
     if ($suite -ne 0) {
