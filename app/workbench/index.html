@@ -86,16 +86,19 @@
       </div>
     </section>
   </template>
-  <template id="github-template">
+  <template id="provider-template">
     <section class="entry-grid">
       <div class="entry-story"><p class="eyebrow">EnterpriseOS AI</p><h1>Purchasing<br>workspace.</h1>
         <p>Sign in to keep your requisitions, purchase orders and invoices across visits.</p>
       </div>
       <div class="entry-form"><h2>Sign in or register</h2>
-        <p>Use your GitHub account. Your first sign-in creates a private workspace.</p>
-        <form id="github-login">
+        <p>Your first sign-in creates a private workspace.</p>
+        <p id="provider-unavailable" hidden>Sign-in is temporarily unavailable.</p>
+        <form id="provider-login">
           <details><summary>Join with an invitation</summary><label>Invitation code<input name="invite" maxlength="43" spellcheck="false"></label></details>
-          <button class="primary" type="submit">Continue with GitHub</button>
+          <button class="primary" type="submit" value="google" hidden>Continue with Google</button>
+          <button class="primary" type="submit" value="github" hidden>Continue with GitHub</button>
+          <button class="secondary" id="use-email" type="button" hidden>Continue with email</button>
         </form>
         <p><a href="https://enterpriseos-ai-preview.onrender.com/workbench/">Try with sample data</a></p>
       </div>
@@ -117,6 +120,7 @@
           <button class="primary" type="submit">Verify and sign in</button>
           <button class="text-button" id="change-email" type="button">Use another email or resend</button>
         </form>
+        <button class="text-button" id="other-signin" type="button" hidden>Other sign-in options</button>
       </div>
     </section>
   </template>

@@ -1,7 +1,7 @@
 const { randomBytes, createHash } = require('node:crypto');
 const express = require('express');
 const cds = require('@sap/cds');
-const { uuid } = require('./managed-email.cjs');
+const { uuid } = require('./managed-auth.cjs');
 
 const prefix = 'enterpriseos_identity.';
 const ownerRoles = 'Requester,Approver,Buyer,Receiver,AccountsPayable,Auditor';
@@ -28,7 +28,9 @@ function capture(request) {
   const cookie = value(cookieName);
   if (cookie && guardToken.test(cookie)) captured.set(request, hash(cookie));
   const attempt = value(oauthCookie);
-  if (attempt && /^(?:[A-Za-z0-9_-]{43})(?:\.[A-Za-z0-9_-]{43})?$/.test(attempt)) oauthAttempts.set(request, attempt);
+  if (attempt && /^(?:(?:github|google)\.)?[A-Za-z0-9_-]{43}(?:\.[A-Za-z0-9_-]{43})?$/.test(attempt)) {
+    oauthAttempts.set(request, /^(github|google)\./.test(attempt) ? attempt : 'github.' + attempt);
+  }
   delete request.headers.cookie;
 }
 
@@ -46,7 +48,7 @@ function error(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-function mount(app, { origin, provider, secure = true, githubAccess = false }) {
+function mount(app, { origin, provider, secure = true, githubAccess, googleAccess, emailCodeAccess }) {
   const window = 60_000;
   const limits = new Map();
   const opts = { httpOnly: true, secure, sameSite: 'strict', path: '/' };
@@ -82,7 +84,7 @@ function mount(app, { origin, provider, secure = true, githubAccess = false }) {
     return account;
   }
 
-  if (!githubAccess) post('request-code', async (req, res) => {
+  if (emailCodeAccess) post('request-code', async (req, res) => {
     const email = cleanEmail(req.body?.email);
     if (!email) throw error(400, 'Enter a valid email address.');
     rateLimit('send', email);
@@ -90,7 +92,7 @@ function mount(app, { origin, provider, secure = true, githubAccess = false }) {
     res.status(202).end();
   });
 
-  if (!githubAccess) post('verify-code', async (req, res) => {
+  if (emailCodeAccess) post('verify-code', async (req, res) => {
     const email = cleanEmail(req.body?.email);
     const code = req.body?.code;
     const invite = typeof req.body?.invite === 'string' ? req.body.invite.trim() : req.body?.invite;
@@ -145,29 +147,32 @@ function mount(app, { origin, provider, secure = true, githubAccess = false }) {
     res.cookie(cookieName, verifier, { ...opts, maxAge: sessionTime });
   }
 
-  if (githubAccess) {
-    const callbackPath = '/workbench/auth/github/callback';
+  for (const method of [githubAccess && 'github', googleAccess && 'google'].filter(Boolean)) {
+    const callbackPath = `/workbench/auth/${method}/callback`;
     const oauthOpts = { ...opts, sameSite: 'lax' };
-    post('github', (req, res) => {
+    post(method, async (req, res) => {
+      const enabled = await provider.enabledProviders?.();
+      if (enabled && enabled[method] !== true) throw error(404, 'This sign-in method is unavailable.');
       const invite = req.body?.invite ?? '';
       if (typeof invite !== 'string' || (invite && !guardToken.test(invite))) throw error(400, 'Check the invitation code.');
       const verifier = token();
-      const authorize = provider.authorizeGitHub(origin + callbackPath, verifier);
-      res.cookie(oauthCookie, invite ? `${verifier}.${invite}` : verifier, { ...oauthOpts, maxAge: 10 * 60_000 });
+      const authorize = provider.authorizeOAuth(method, origin + callbackPath, verifier);
+      res.cookie(oauthCookie, invite ? `${method}.${verifier}.${invite}` : `${method}.${verifier}`, { ...oauthOpts, maxAge: 10 * 60_000 });
       res.status(201).json({ authorize });
     });
 
     app.get(callbackPath, async (req, res) => {
       res.set('Cache-Control', 'no-store');
-      res.clearCookie(oauthCookie, oauthOpts);
-      const [verifier, invite] = oauthAttempts.get(req)?.split('.') ?? [];
+      const [startedWith, verifier, invite] = oauthAttempts.get(req)?.split('.') ?? [];
       const { code } = req.query;
-      if (!verifier || typeof code !== 'string' || !uuid.test(code)) return res.redirect(303, '/workbench/?signin=retry');
+      if (startedWith !== method) return res.redirect(303, '/workbench/?signin=retry');
+      res.clearCookie(oauthCookie, oauthOpts);
+      if (typeof code !== 'string' || !uuid.test(code)) return res.redirect(303, '/workbench/?signin=retry');
       try {
-        await establish(req, res, await provider.verifyGitHub(code, verifier), invite);
+        await establish(req, res, await provider.verifyOAuth(method, code, verifier), invite);
         return res.redirect(303, '/workbench/');
       } catch (failure) {
-        if (failure.status !== 401 && failure.status !== 409) cds.log('identity').warn('GitHub sign-in failed', { code: failure.code ?? failure.name });
+        if (failure.status !== 401 && failure.status !== 409) cds.log('identity').warn('Social sign-in failed', { method, code: failure.code ?? failure.name });
         return res.redirect(303, failure.status === 409 ? '/workbench/?signin=invite' : '/workbench/?signin=retry');
       }
     });

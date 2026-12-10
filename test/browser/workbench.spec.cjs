@@ -56,6 +56,29 @@ async function portfolioEvidence(page, name) {
   }
 }
 
+test('offers both social providers alongside email codes when enabled', async ({ page }) => {
+  await page.route('**/workbench/config', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), localDemo: false, signInRequired: true,
+      managedAccounts: true, githubAccess: true, googleAccess: true, emailCodeAccess: true } });
+  });
+  await page.route('**/odata/v4/procurement/session()', route => route.fulfill({ status: 401 }));
+  await page.route('**/workbench/auth/google', async route => {
+    expect(route.request().postDataJSON()).toEqual({ invite: 'A'.repeat(43) });
+    await route.fulfill({ status: 404, json: { error: { message: 'Google sign-in requires provider setup.' } } });
+  });
+  await page.goto(base + '/workbench/');
+  await expect(page.getByRole('button', { name: 'Continue with GitHub' })).toBeVisible();
+  await page.getByText('Join with an invitation', { exact: true }).click();
+  await page.getByLabel('Invitation code').fill('A'.repeat(43));
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(page.getByText('Google sign-in requires provider setup.')).toBeVisible();
+  await page.getByRole('button', { name: 'Continue with email' }).click();
+  await expect(page.getByLabel('Email address')).toBeFocused();
+  await page.getByRole('button', { name: 'Other sign-in options' }).click();
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+});
+
 test('renders email registration and the owner invitation controls', async ({ page }) => {
   const address = 'owner@example.test';
   const approverAddress = 'approver@example.test';

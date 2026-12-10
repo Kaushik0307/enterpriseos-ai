@@ -1,0 +1,54 @@
+✔ verified accounts retain private records and admit only the invited independent approver (15152.0092ms)
+✔ registers a supplier only for buyers and serializes duplicate organization codes (2647.0061ms)
+✔ delivers decisions once and scopes notification reads to sender-independent recipient identity (11611.8409ms)
+✔ retries database delivery after backoff, resumes and records exhausted notifications (3903.9246ms)
+✔ preserves literal input and denies direct entity changes and cross-organization navigation (434.9188ms)
+✔ rejects negative prices, invalid identifiers and resubmission of a rejected request (4266.2301ms)
+✔ commits only one audited requisition for a reused command key and rejects mismatched input (8221.3423ms)
+✔ rolls a failed command claim back and accepts a corrected retry (309.9716ms)
+✔ serializes competing approval and rejection and duplicate PO issuance (833.1189ms)
+✔ serializes invoice registration and reconciliation, with rollback of a rejected receipt (664.4459ms)
+✔ allocates multiple invoices to received units and only closes a fully matched order (1120.9194ms)
+✔ serves real CAP OData V4 and applies local identity and allowed organizations (238.4158ms)
+✔ rejects direct writes and an unauthorized role, invalid lines and cross-organization IDs (138.2469ms)
+✔ enforces separation of duties, the currency-specific limit and stale versions (258.0215ms)
+✔ runs requisition through partial delivery, exception and audited reconciliation (2750.2463ms)
+✔ an order version permits only one concurrent receipt claim (1624.3465ms)
+✔ policy answers cite authorized sources without a model or external account (16.8285ms)
+✔ limits repeated policy requests per authenticated account (50.3804ms)
+✔ reports persisted supplier commitments, exact amounts, and tenant-scoped analytics (342.4279ms)
+✔ builds Google and GitHub authorization URLs with exact callbacks and S256 challenges (4.2112ms)
+✔ requires a verified email from the selected OAuth identity (67.9498ms)
+✔ binds OAuth to the initiating browser and opens the same workspace with a linked provider (2883.5506ms)
+ℹ tests 22
+ℹ pass 22
+ℹ fail 0
+ℹ skipped 0
+PostgreSQL version:
+17.12
+Constraints (p: primary, u: unique, f: foreign):
+f=17
+p=17
+u=8
+Orphan invoice lines: 0
+Sample query plan on small test fixture:
+Index Scan using enterpriseos_receipts_org_order on enterpriseos_goodsreceiptlines  (cost=0.59..8.61 rows=1 width=94) (actual time=0.021..0.022 rows=2 loops=1)
+  Index Cond: (((organization)::text = 'ASTER'::text) AND ((purchaseorder_id)::text = ((InitPlan 1).col1)::text))
+  Buffers: shared hit=4
+  InitPlan 1
+    ->  Limit  (cost=0.14..0.44 rows=1 width=180) (actual time=0.011..0.011 rows=1 loops=1)
+          Buffers: shared hit=2
+          ->  Index Scan using enterpriseos_goodsreceiptlines_pkey on enterpriseos_goodsreceiptlines enterpriseos_goodsreceiptlines_1  (cost=0.14..50.70 rows=170 width=180) (actual time=0.010..0.010 rows=1 loops=1)
+                Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=104
+Planning Time: 0.555 ms
+Execution Time: 0.055 ms
+Invoice totals (all, matched), before/after PostgreSQL restart: 6,5 / 6,5
+Notification queue after restart: DEAD:1, DELIVERED:3, PENDING:10
+QA_SAMPLE {"endpoint":"Authenticated Requisitions/$count","sampleSize":48,"warmup":8,"concurrency":4,"requisitionsInOrganization":18,"errors":0,"p50Ms":18.53,"p95Ms":45.51,"maxMs":63.19,"startupToHealthMs":1085}
+Legacy PostgreSQL adoption, blocked orphan migration, rollback and replay passed.
+Logical backup restored into a separate database; invoice totals (all, matched): 6,5
+Notification queue restored: DEAD:1, DELIVERED:3, PENDING:10
+PostgreSQL container snapshot (post-sample):
+0.14% CPU | 51.12MiB / 3.678GiB memory

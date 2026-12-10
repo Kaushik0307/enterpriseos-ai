@@ -188,12 +188,12 @@ function credentialLogin() {
   document.querySelector('#sidebar-footer').hidden = true;
   account.replaceChildren();
   workspace.textContent = 'Procurement workspace';
-  if (state.emailCodeAccess) {
+  if (state.emailCodeAccess && !state.githubAccess && !state.googleAccess) {
     emailCodeLogin();
     return;
   }
-  if (state.githubAccess) {
-    githubLogin();
+  if (state.managedAccounts || state.githubAccess || state.googleAccess) {
+    providerLogin();
     return;
   }
   content.replaceChildren(document.querySelector('#credentials-template').content.cloneNode(true));
@@ -218,36 +218,59 @@ function credentialLogin() {
   });
 }
 
-function githubLogin() {
-  content.replaceChildren(document.querySelector('#github-template').content.cloneNode(true));
+function providerLogin() {
+  content.replaceChildren(document.querySelector('#provider-template').content.cloneNode(true));
   content.setAttribute('aria-busy', 'false');
   const url = new URL(location.href);
   const signin = url.searchParams.get('signin');
   if (signin) {
     url.searchParams.delete('signin');
     history.replaceState(null, '', url);
-    message(signin === 'invite' ? 'This invitation is unavailable for your GitHub email.' : 'Sign-in could not be completed. Try again with a verified GitHub email.', true);
+    message(signin === 'invite' ? 'This invitation is unavailable for your verified email.' : 'Sign-in could not be completed. Try again with an account that has a verified email.', true);
   }
-  const form = content.querySelector('#github-login');
+  const form = content.querySelector('#provider-login');
+  const google = form.querySelector('[value="google"]');
+  const github = form.querySelector('[value="github"]');
+  const email = form.querySelector('#use-email');
+  google.hidden = !state.googleAccess;
+  github.hidden = !state.githubAccess;
+  email.hidden = !state.emailCodeAccess;
+  form.hidden = !state.googleAccess && !state.githubAccess && !state.emailCodeAccess;
+  content.querySelector('#provider-unavailable').hidden = !form.hidden;
+  email.addEventListener('click', () => {
+    message('');
+    emailCodeLogin(form.elements.invite.value);
+    content.querySelector('#request-code [name="email"]').focus();
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    const button = form.querySelector('button');
-    button.disabled = true;
+    const method = event.submitter?.value;
+    if (!['github', 'google'].includes(method)) return;
+    for (const button of form.querySelectorAll('button')) button.disabled = true;
     try {
-      const { authorize } = await credentialRequest('github', { invite: form.elements.invite.value.trim() });
+      const { authorize } = await credentialRequest(method, { invite: form.elements.invite.value.trim() });
       location.assign(authorize);
     } catch (error) {
       message(error.message, true);
-      button.disabled = false;
+      for (const button of form.querySelectorAll('button')) button.disabled = false;
     }
   });
 }
 
-function emailCodeLogin() {
+function emailCodeLogin(invite = '') {
   content.replaceChildren(document.querySelector('#email-code-template').content.cloneNode(true));
   content.setAttribute('aria-busy', 'false');
   const request = content.querySelector('#request-code');
   const verify = content.querySelector('#verify-code');
+  verify.elements.invite.value = invite;
+  if (invite) verify.querySelector('details').open = true;
+  const otherMethods = content.querySelector('#other-signin');
+  otherMethods.hidden = !state.githubAccess && !state.googleAccess;
+  otherMethods.addEventListener('click', () => {
+    message('');
+    providerLogin();
+    content.querySelector('#use-email').focus();
+  });
   let email;
   request.addEventListener('submit', async event => {
     event.preventDefault();
@@ -391,7 +414,7 @@ function renderShell() {
     ${state.publicPreview ? `<span class="preview-label">${state.practiceRole ? 'Practice mode' : 'Read-only demo'}</span>` : ''}
     ${state.practiceEnabled ? `<button class="secondary" id="practice" type="button">${practiceAction}</button>` : ''}
     ${state.localDemo ? '<button class="secondary" id="switch-account" type="button">Switch account</button>' : ''}
-    ${state.emailCodeAccess || state.githubAccess ? '<button class="secondary" id="workspaces" type="button">Workspaces</button>' : ''}
+    ${state.managedAccounts || state.emailCodeAccess ? '<button class="secondary" id="workspaces" type="button">Workspaces</button>' : ''}
     ${state.signInRequired ? '<button class="secondary" id="sign-out" type="button">Sign out</button>' : ''}`;
   account.querySelector('#switch-account')?.addEventListener('click', openSwitcher);
   account.querySelector('#sign-out')?.addEventListener('click', signOut);
@@ -883,8 +906,10 @@ async function initialize() {
     state.practiceEnabled = configuration.practiceEnabled === true;
     state.practiceRole = configuration.practiceRole;
     state.signInRequired = configuration.signInRequired === true;
+    state.managedAccounts = configuration.managedAccounts === true;
     state.emailCodeAccess = configuration.emailCodeAccess === true;
     state.githubAccess = configuration.githubAccess === true;
+    state.googleAccess = configuration.googleAccess === true;
     document.body.classList.toggle('workspace-mode', state.signInRequired);
     state.revisionWorkflow = configuration.revisionWorkflow === true;
     state.partialInvoicing = configuration.partialInvoicing === true;

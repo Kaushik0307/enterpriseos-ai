@@ -88,13 +88,16 @@ cds.on('bootstrap', app => {
   if (durable) require('./srv/persistent-session.cjs').mount(app, durable);
   if (practice) practice.mount(app);
 
-  app.get('/workbench/config', (request, response) => {
+  app.get('/workbench/config', async (request, response) => {
+    const providers = await durable?.provider.enabledProviders?.();
     response.set('Cache-Control', 'no-store').json({
       localDemo: localIdentity, revisionWorkflow: true, partialInvoicing: true, procurementAnalytics: true,
       notificationCenter: !!(accounts || durable) || !!(practice && practice.current(request)) || (!publicPreview && process.env.ENTERPRISEOS_NOTIFICATION_WORKER === '1'),
       publicPreview, practiceEnabled: !!practice, practiceRole: practice ? practice.current(request)?.role ?? null : null,
-      signInRequired: !!(accounts || durable), emailCodeAccess: !!durable && !durable.githubAccess,
-      githubAccess: !!durable?.githubAccess,
+      signInRequired: !!(accounts || durable), managedAccounts: !!durable,
+      emailCodeAccess: !!durable?.emailCodeAccess && (!providers || providers.email === true),
+      githubAccess: !!durable?.githubAccess && (!providers || providers.github === true),
+      googleAccess: !!durable?.googleAccess && (!providers || providers.google === true),
     });
   });
   app.get('/workbench/assets/anime.esm.min.js', (_request, response) => {
@@ -146,7 +149,8 @@ module.exports.signedInWorkspace = async (accounts, options) => {
   return server;
 };
 
-module.exports.persistentWorkspace = async ({ origin, provider, githubAccess = false, localTest = false, port }) => {
+module.exports.persistentWorkspace = async ({ origin, provider, githubAccess = false, googleAccess = false,
+  emailCodeAccess = !githubAccess && !googleAccess, localTest = false, port }) => {
   const address = new URL(origin);
   if (address.origin !== origin || address.username || address.password ||
       (address.protocol !== 'https:' && (!localTest || address.hostname !== '127.0.0.1' || process.env.NODE_ENV === 'production'))) {
@@ -154,7 +158,7 @@ module.exports.persistentWorkspace = async ({ origin, provider, githubAccess = f
   }
   if (cds.env.requires.db?.kind !== 'postgres') throw new Error('The durable workspace requires PostgreSQL.');
   const app = express();
-  persistentApps.set(app, { origin, provider, githubAccess, secure: address.protocol === 'https:' });
+  persistentApps.set(app, { origin, provider, githubAccess, googleAccess, emailCodeAccess, secure: address.protocol === 'https:' });
   cds.env.requires.auth = { kind: 'persistent-identity', impl: 'srv/persistent-auth.cjs' };
   cds.once('served', async () => {
     await cds.db.run('SELECT subject FROM enterpriseos_identity.members LIMIT 1');
