@@ -79,22 +79,33 @@ test('offers both social providers alongside email codes when enabled', async ({
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
 });
 
-test('renders email registration and the owner invitation controls', async ({ page }) => {
+test('opens sample data from the signed-in owner’s workspace menu', async ({ page }) => {
   const address = 'owner@example.test';
   const approverAddress = 'approver@example.test';
   const authorization = `Basic ${Buffer.from('demo.auditor:workbench-demo').toString('base64')}`;
   let signedIn = false;
+  let sampleLoaded = false;
+  const sample = { code: 'SAMPLE_0123456789ABCDEF', name: 'Sample procurement workspace', owner: true };
   await page.route('**/workbench/config', async route => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), localDemo: false, signInRequired: true, emailCodeAccess: true } });
   });
   await page.route('**/odata/v4/procurement/**', async route => {
     if (!signedIn) return route.fulfill({ status: 401, json: { error: { message: 'Sign in to continue.' } } });
-    await route.continue({ headers: { ...route.request().headers(), authorization } });
+    const headers = { ...route.request().headers(), authorization };
+    if (sampleLoaded && new URL(route.request().url()).pathname.endsWith('/session()')) {
+      const response = await route.fetch({ headers });
+      return route.fulfill({ response, json: { ...await response.json(), organization: sample.code, organizationName: sample.name } });
+    }
+    await route.continue({ headers });
   });
   await page.route('**/workbench/auth/**', async route => {
     const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);
-    if (endpoint === 'workspaces') return route.fulfill({ json: { current: 'ASTER', workspaces: [{ code: 'ASTER', name: 'Aster', owner: true }] } });
+    if (endpoint === 'workspaces') {
+      const workspaces = [{ code: 'ASTER', name: 'Aster', owner: true }];
+      if (sampleLoaded) workspaces.push(sample);
+      return route.fulfill({ json: { current: sampleLoaded ? sample.code : 'ASTER', workspaces } });
+    }
     const body = route.request().postDataJSON();
     if (endpoint === 'request-code') {
       expect(body).toEqual({ email: address });
@@ -107,6 +118,10 @@ test('renders email registration and the owner invitation controls', async ({ pa
     if (endpoint === 'invite-approver') {
       expect(body).toEqual({ email: approverAddress });
       return route.fulfill({ status: 201, json: { invitation: 'test-invitation' } });
+    }
+    if (endpoint === 'sample-workspace') {
+      expect(body).toEqual({});
+      sampleLoaded = true;
     }
     if (endpoint === 'logout') signedIn = false;
     return route.fulfill({ status: 204 });
@@ -123,6 +138,12 @@ test('renders email registration and the owner invitation controls', async ({ pa
   await page.getByLabel('Approver’s email').fill(approverAddress);
   await page.getByRole('button', { name: 'Create approver invitation' }).click();
   await expect(page.getByLabel('One-time invitation code').last()).toHaveValue('test-invitation');
+  await page.getByRole('button', { name: 'Load sample data' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByText('Sample procurement workspace', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Workspaces', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Load sample data' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Workspace', exact: true }).selectOption('ASTER');
   await page.getByRole('button', { name: 'Open workspace' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();

@@ -4,6 +4,10 @@
 
 The [acceptance review](qa/ACCEPTANCE_TEST_REPORT.md) passed the local M0–M4 gate. It separately assessed [release readiness](qa/RELEASE_READINESS.md), including blocked public deployment. The original persistent demo was checked read-only. Verified fixes cover workbench account changes, database integrity for new deployments, UUID validation and optional model egress.
 
+## Persistent sample workspace
+
+An owner can load a private sample workspace containing nine requisitions and the related suppliers, orders, receipts, invoices, notifications and audit history. CAP creates the dataset in a single PostgreSQL transaction. Tests confirmed that concurrent loads create one sample workspace, another account cannot read its records, and the original workspace retains its own data. The suite passed 32 standard tests, 22 PostgreSQL tests and one targeted Edge test for the signed-in workspace menu. [Sample walkthrough](DEMO_TEST_SCENARIOS.md#sample-data-in-a-persistent-account) · [PostgreSQL evidence](qa/evidence/postgres-sample-results.txt)
+
 ## Permanent accounts · 9 December 2026
 
 The live database confirmed the first GitHub sign-in and workspace registration. Build `e966873` runs on Render with the sign-in chooser for GitHub, Google and email codes. Live checks confirmed GitHub sign-in initiation and denial of anonymous procurement reads. The standard suite passed 32 tests, PostgreSQL passed 22, and two targeted Edge scenarios passed. The new provider tests simulated Google and email and verified linked access to the same workspace. The exact Google callback is saved in Supabase. Google requires an enabled OAuth client, and email codes require a verified sender. [Provider configuration](PERSISTENT_ACCOUNTS.md) · [PostgreSQL results](qa/evidence/postgres-social-results.txt)

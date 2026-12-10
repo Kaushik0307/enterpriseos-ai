@@ -315,17 +315,40 @@ async function openWorkspaces() {
     const body = await result.json();
     if (!result.ok) throw new Error(body.error.message);
     const owner = body.workspaces.find(workspace => workspace.code === body.current)?.owner;
+    const sample = body.workspaces.find(item => item.owner && item.code.startsWith('SAMPLE_'));
     open('Workspaces', `<form id="action-form"><label>Workspace<select name="organization">${body.workspaces.map(item =>
       `<option value="${escape(item.code)}"${item.code === body.current ? ' selected' : ''}>${escape(item.name)} · ${item.owner ? 'Owner' : 'Approver'}</option>`).join('')}</select></label>
       ${submit('Open workspace')}</form>
+      ${owner && !sample ? '<p>Explore a separate workspace with sample purchasing records.</p><button class="secondary" id="load-sample" type="button">Load sample data</button><p id="sample-error" class="error-text" role="alert" hidden></p>' : ''}
       ${owner ? '<form id="invite-form"><label>Approver’s email<input type="email" required maxlength="254" name="email"></label><button type="submit" class="secondary">Create approver invitation</button></form><output id="invitation-output" aria-live="polite"></output>' : ''}`);
-    bindAction(async form => {
-      await credentialRequest('workspace', Object.fromEntries(new FormData(form)));
+    async function showWorkspace() {
       state.user = await api('session()');
       history.replaceState(null, '', location.pathname);
       Object.assign(state, { view: 'overview', object: null, rows: [], suppliers: [] });
       state.lists.clear();
+    }
+    bindAction(async form => {
+      await credentialRequest('workspace', Object.fromEntries(new FormData(form)));
+      await showWorkspace();
     }, 'Workspace switched.');
+    editorContent.querySelector('#load-sample')?.addEventListener('click', async event => {
+      const button = event.currentTarget;
+      const errorBox = editorContent.querySelector('#sample-error');
+      errorBox.hidden = true;
+      button.disabled = true;
+      try {
+        await credentialRequest('sample-workspace', {});
+        await showWorkspace();
+        dialog.close();
+        message('Sample procurement workspace opened.');
+        await refresh();
+      } catch (error) {
+        errorBox.textContent = error.message;
+        errorBox.hidden = false;
+      } finally {
+        button.disabled = false;
+      }
+    });
     editorContent.querySelector('#invite-form')?.addEventListener('submit', async event => {
       event.preventDefault();
       const form = event.currentTarget;

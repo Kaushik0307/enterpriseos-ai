@@ -92,6 +92,47 @@ test('verified accounts retain private records and admit only the invited indepe
       assert.equal(approved.status, 'APPROVED');
       await startLogin(reviewer);
       await request(auth + 'verify-code', { data: { email: reviewer, code: '123456', invite: invitation }, expected: 409 });
+
+      await request(auth + 'sample-workspace', { data: {}, expected: 401 });
+      await request(auth + 'sample-workspace', { cookie: approverCookie, data: {}, expected: 403 });
+      await Promise.all([1, 2].map(() => request(auth + 'sample-workspace', { cookie: ownerCookie, data: {}, expected: 204 })));
+      const { body: sample } = await session(ownerCookie);
+      assert.match(sample.organization, /^SAMPLE_[0-9A-F]{16}$/);
+      assert.equal(sample.organizationName, 'Sample procurement workspace');
+      const accountRows = async path => (await request(api + path, { cookie: ownerCookie })).body.value;
+      const requisitions = await accountRows('Requisitions');
+      assert.equal(requisitions.length, 9);
+      assert.deepEqual(new Set(requisitions.map(row => row.status)), new Set(['DRAFT', 'SUBMITTED', 'REJECTED', 'APPROVED', 'ORDERED']));
+      const today = new Date().toISOString().slice(0, 10);
+      const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+      const reportPath = `analytics(from=${yesterday},through=${today},supplierID=null)`;
+      const { body: report } = await request(api + reportPath, { cookie: ownerCookie });
+      assert.equal(report.pendingApprovals, 2);
+      assert.deepEqual(report.currencies, [{ currency: 'INR', committedValue: '19200.00', matchedValue: '6050.00', exceptionValue: '5550.00' }]);
+      const sampleNotices = await cds.db.run(cds.ql.SELECT.from('enterpriseos.NotificationJobs')
+        .where({ organization: sample.organization, recipient: first.username }));
+      assert.deepEqual(sampleNotices.map(notice => notice.event).sort(), ['REQUISITION_APPROVED', 'REQUISITION_REJECTED']);
+      const editableDraft = requisitions.find(row => row.status === 'DRAFT');
+      assert.equal(editableDraft.requester, first.username);
+      const { body: sampleApproved } = await request(api + 'submitRequisition', {
+        cookie: ownerCookie, data: { requisitionID: editableDraft.ID, expectedVersion: editableDraft.version },
+      });
+      assert.equal(sampleApproved.status, 'SUBMITTED');
+      assert.equal((await accountRows('Suppliers')).length, 3);
+      const orders = await accountRows('PurchaseOrders');
+      assert.equal(orders.length, 4);
+      assert.deepEqual(new Set(orders.map(row => row.status)), new Set(['OPEN', 'PART_RECEIVED', 'RECEIVED', 'CLOSED']));
+      assert.equal((await accountRows('GoodsReceipts')).length, 3);
+      const invoices = await accountRows('Invoices');
+      assert.equal(invoices.length, 4);
+      assert.deepEqual(new Set(invoices.map(row => row.status)), new Set(['MATCHED', 'EXCEPTION']));
+      assert.ok((await accountRows('AuditEvents')).length >= 20);
+      await request(api + `Requisitions(${editableDraft.ID})`, { cookie: outsiderCookie, expected: 404 });
+      await request(auth + 'workspace', { cookie: outsiderCookie, data: { organization: sample.organization }, expected: 404 });
+      await request(auth + 'workspace', { cookie: ownerCookie, data: { organization: first.organization }, expected: 204 });
+      assert.deepEqual((await accountRows('Requisitions')).map(row => row.ID), [draft.ID]);
+      await request(auth + 'workspace', { cookie: ownerCookie, data: { organization: sample.organization }, expected: 204 });
+      assert.equal((await accountRows('Requisitions')).length, 9);
     } finally {
       await new Promise(resolve => server.close(resolve));
       await cds.db.disconnect();

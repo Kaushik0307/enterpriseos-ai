@@ -14,9 +14,10 @@ const sessions = prefix + 'sessions';
 const members = prefix + 'members';
 const invites = prefix + 'invites';
 const guardToken = /^[A-Za-z0-9_-]{43}$/;
-const organizationCode = /^ORG_[A-F0-9]{16}$/;
+const organizationCode = /^(?:ORG|SAMPLE)_[A-F0-9]{16}$/;
 const hash = token => createHash('sha256').update(token).digest('hex');
 const token = () => randomBytes(32).toString('base64url');
+const sampleCode = subject => 'SAMPLE_' + hash(subject).slice(0, 16).toUpperCase();
 const cleanEmail = value => {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
@@ -77,10 +78,9 @@ function mount(app, { origin, provider, secure = true, githubAccess, googleAcces
     });
   }
 
-  async function member(request, requireOwner = false) {
+  async function member(request) {
     const account = await active(request);
     if (!account) throw error(401, 'Sign in to continue.');
-    if (requireOwner && !account.owner) throw error(403, 'Only the workspace owner can invite an approver.');
     return account;
   }
 
@@ -208,8 +208,31 @@ function mount(app, { origin, provider, secure = true, githubAccess, googleAcces
     res.status(204).end();
   });
 
+  post('sample-workspace', async (req, res) => {
+    const account = await member(req);
+    if (!account.owner) throw error(403, 'Only a workspace owner can load sample data.');
+    const organization = sampleCode(account.subject);
+    await cds.db.tx(async tx => {
+      await tx.run('SELECT pg_advisory_xact_lock(hashtextextended($1, 3726))', [account.subject]);
+      const [ownedSample] = await tx.run(`SELECT organization FROM ${members} WHERE subject=$1 AND organization=$2 AND owner`,
+        [account.subject, organization]);
+      if (!ownedSample) {
+        await tx.run(cds.ql.INSERT.into('enterpriseos.Organizations').entries({ code: organization, name: 'Sample procurement workspace' }));
+        await tx.run(`INSERT INTO ${members} (subject,organization,display_name,roles,owner) VALUES ($1,$2,$3,$4,TRUE)`,
+          [account.subject, organization, account.display_name, ownerRoles]);
+        await require('../scripts/demo-scenarios.cjs').seed(cds.services.ProcurementService, tx, { organization, owner: account.subject });
+      }
+      const result = await tx.run(`WITH switched AS (
+        UPDATE ${sessions} SET organization=$1 WHERE token_hash=$2 AND subject=$3 AND expires_at>CURRENT_TIMESTAMP RETURNING organization
+      ) SELECT organization FROM switched`, [organization, captured.get(req), account.subject]);
+      if (!result.length) throw error(401, 'Sign in again to open the sample workspace.');
+    });
+    res.status(204).end();
+  });
+
   post('invite-approver', async (req, res) => {
-    const account = await member(req, true);
+    const account = await member(req);
+    if (!account.owner) throw error(403, 'Only the workspace owner can invite an approver.');
     const email = cleanEmail(req.body?.email);
     if (!email || email === account.display_name.toLowerCase()) throw error(400, 'Enter your approver’s email address.');
     const invitation = token();
